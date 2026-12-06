@@ -94,10 +94,115 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
     await app.close();
   });
 
+  it('supports create_private, Factory/Vineyard lobby_update, switch_team, toggle_ready, leave_room left_room ack, start_match, select_class, and reload over WS', async () => {
+    const app = await buildApp({
+      googleClientId: TEST_CLIENT_ID,
+      jwtSecret: TEST_JWT_SECRET,
+      corsOrigin: 'http://localhost:5173',
+      jwksOverride: localJwks
+    });
+    const hub = attachWebSocketServer(app);
+    const addr = await app.listen({ port: 0, host: '127.0.0.1' });
+
+    const now = Math.floor(Date.now() / 1000);
+    const cred = await new SignJWT({ sub: 'g-ws-flow', email: 'wsflow@gmail.com', email_verified: true })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setIssuer('https://accounts.google.com')
+      .setAudience(TEST_CLIENT_ID)
+      .setIssuedAt(now)
+      .setExpirationTime(now + 3600)
+      .sign(privateKey);
+    const authRes = await app.inject({ method: 'POST', url: '/api/auth/google', payload: { credential: cred } });
+    const { token } = authRes.json();
+    await app.inject({
+      method: 'POST',
+      url: '/api/auth/username',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { username: 'RishiHost' }
+    });
+    const tRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/ws-ticket',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    const { ticket } = tRes.json();
+
+    const ws = new WebSocket(addr.replace('http://', 'ws://') + `/ws?ticket=${ticket}`);
+    const queue: Record<string, unknown>[] = [];
+    const waitForType = (type: string, pred?: (m: Record<string, unknown>) => boolean) =>
+      new Promise<Record<string, unknown>>((resolve, reject) => {
+        const deadline = setTimeout(() => reject(new Error(`Timeout waiting for ${type}`)), 4000);
+        const check = () => {
+          const idx = queue.findIndex((m) => m.type === type && (!pred || pred(m)));
+          if (idx >= 0) {
+            clearTimeout(deadline);
+            const [item] = queue.splice(idx, 1);
+            resolve(item);
+            return true;
+          }
+          return false;
+        };
+        if (check()) return;
+        const onMsg = (raw: WebSocket.RawData) => {
+          if (typeof raw === 'string' || (Buffer.isBuffer(raw) && raw[0] === 123)) {
+            const parsed = JSON.parse(raw.toString()) as Record<string, unknown>;
+            queue.push(parsed);
+            if (check()) ws.off('message', onMsg);
+          }
+        };
+        ws.on('message', onMsg);
+      });
+
+    await waitForType('welcome');
+
+    // Create private room on Factory, switch map to Vineyard + FFA, switch teams, toggle ready, then Leave Room
+    ws.send(JSON.stringify({ type: 'create_private', mapId: 'factory', mode: 'tdm' }));
+    const created = await waitForType('lobby_state');
+    expect((created.room as { mapId: string }).mapId).toBe('factory');
+
+    ws.send(JSON.stringify({ type: 'lobby_update', mapId: 'vineyard', mode: 'ffa' }));
+    const updatedMap = await waitForType('lobby_state', (m) => (m.room as { mapId: string }).mapId === 'vineyard');
+    expect((updatedMap.room as { mode: string }).mode).toBe('ffa');
+
+    ws.send(JSON.stringify({ type: 'switch_team', team: 1 }));
+    const switched = await waitForType('lobby_state', (m) =>
+      ((m.room as { players: Array<{ team: number }> }).players[0]?.team ?? -1) === 1
+    );
+    expect((switched.room as { players: Array<{ team: number }> }).players[0]?.team).toBe(1);
+
+    ws.send(JSON.stringify({ type: 'toggle_ready' }));
+    const readied = await waitForType('lobby_state', (m) =>
+      Boolean((m.room as { players: Array<{ ready: boolean }> }).players[0]?.ready)
+    );
+    expect((readied.room as { players: Array<{ ready: boolean }> }).players[0]?.ready).toBe(true);
+
+    // Regression test for reported bug: LEAVE button in Briefing Room must send left_room back to leaving client
+    ws.send(JSON.stringify({ type: 'leave_room' }));
+    const leftAck = await waitForType('left_room');
+    expect(leftAck.type).toBe('left_room');
+
+    // Create new room on Factory, start match, select shotgun class, throw grenade, verify room flow
+    ws.send(JSON.stringify({ type: 'create_private', mapId: 'factory', mode: 'tdm' }));
+    await waitForType('lobby_state');
+    ws.send(JSON.stringify({ type: 'start_match' }));
+    const joined = await waitForType('match_joined');
+    expect((joined.room as { started: boolean }).started).toBe(true);
+
+    ws.send(JSON.stringify({ type: 'select_class', weaponId: 'shotgun' }));
+    const spawned = await waitForType('spawned');
+    expect(spawned.weaponId).toBe('shotgun');
+    expect(spawned.nadesLeft).toBe(2);
+
+    ws.close();
+    await UserModel.deleteMany({ googleSub: 'g-ws-flow' });
+    hub.close();
+    await app.close();
+  });
+
   it('spawns with 1 selected gun + knife + 2 frag nades, rewinds hitboxes, drops zero items on death, and respawns at fixed safe spawn', () => {
     const room = new MatchRoom({
       id: 'test-room',
-      mapId: 'outpost',
+      mapId: 'vineyard',
       mode: 'tdm',
       isRanked: false,
       isPublic: false,
@@ -115,7 +220,7 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
     expect(p1.weaponId).toBe('sniper');
     expect(p1.nadesLeft).toBe(2);
     expect(p1.ammo).toBe(4);
-    expect(MAPS.outpost.spawns.alpha.some((s) => Math.hypot(s.pos.x - p1.pos.x, s.pos.z - p1.pos.z) < 0.1)).toBe(true);
+    expect(MAPS.vineyard.spawns.alpha.some((s) => Math.hypot(s.pos.x - p1.pos.x, s.pos.z - p1.pos.z) < 0.1)).toBe(true);
 
     // Position players in clear open lane for deterministic sniper headshot test
     p1.pos = { x: -10, y: 0, z: 6 };
@@ -152,7 +257,7 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
     expect(p2Respawned.alive).toBe(true);
     expect(p2Respawned.weaponId).toBe('shotgun');
     expect(p2Respawned.nadesLeft).toBe(2);
-    expect(MAPS.outpost.spawns.bravo.some((s) => Math.hypot(s.pos.x - p2Respawned.pos.x, s.pos.z - p2Respawned.pos.z) < 0.1)).toBe(true);
+    expect(MAPS.vineyard.spawns.bravo.some((s) => Math.hypot(s.pos.x - p2Respawned.pos.x, s.pos.z - p2Respawned.pos.z) < 0.1)).toBe(true);
 
     // Input frame updates player physics
     const inBuf = encodeInput({
@@ -176,7 +281,7 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
   it('auto-reloads on last bullet and syncs live matchRemainingSec in binary snapshot', () => {
     const room = new MatchRoom({
       id: 'auto-reload',
-      mapId: 'outpost',
+      mapId: 'factory',
       mode: 'tdm',
       isRanked: false,
       isPublic: false,

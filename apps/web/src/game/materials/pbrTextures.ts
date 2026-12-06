@@ -1,67 +1,64 @@
 import * as THREE from 'three';
 
 export type TextureKind =
-  | 'concrete'
+  | 'woodPlanks'
   | 'metalCrate'
+  | 'concrete'
   | 'sandstone'
+  | 'asphalt'
+  | 'brickWall'
+  | 'limestone'
+  | 'hedgeLeaf'
+  | 'tarpBlue'
+  | 'terracotta'
+  | 'camoCloth'
+  | 'satinFabric'
   | 'carbon'
   | 'hexArmor'
-  | 'asphalt'
-  | 'woodPlanks'
-  | 'cliffRock'
-  | 'windowGlass';
+  | 'windowGlass'
+  | 'cliffRock';
 
-const cache = new Map<
-  string,
-  { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; normalMap: THREE.CanvasTexture }
->();
+interface MapPair {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+}
 
-function makeCanvas(size = 512): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
+const cache = new Map<string, MapPair>();
+let softParticleTex: THREE.CanvasTexture | null = null;
+
+function createCanvas(size = 256): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
   if (!ctx) return null;
-  return [canvas, ctx];
+  return [c, ctx];
 }
 
-function seededRand(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+function hash2(x: number, y: number, seed = 17): number {
+  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  return n - Math.floor(n);
 }
 
-function wrapTex(canvas: HTMLCanvasElement, repeatX: number, repeatY: number, srgb: boolean): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Generate tangent-space normal map from grayscale height canvas using Sobel filter */
-function buildNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.6): HTMLCanvasElement {
+/** Generate tangent-space normal map via Sobel filter over a heightmap canvas */
+function buildNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.1): HTMLCanvasElement {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
   const hCtx = heightCanvas.getContext('2d')!;
-  const src = hCtx.getImageData(0, 0, w, h).data;
+  const hData = hCtx.getImageData(0, 0, w, h).data;
 
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  const oCtx = out.getContext('2d')!;
-  const dst = oCtx.createImageData(w, h);
+  const nCanvas = document.createElement('canvas');
+  nCanvas.width = w;
+  nCanvas.height = h;
+  const nCtx = nCanvas.getContext('2d')!;
+  const out = nCtx.createImageData(w, h);
 
   const sample = (x: number, y: number) => {
     const wx = ((x % w) + w) % w;
     const wy = ((y % h) + h) % h;
-    return src[(wy * w + wx) * 4] / 255;
+    return hData[(wy * w + wx) * 4] / 255;
   };
 
   for (let y = 0; y < h; y++) {
@@ -75,211 +72,254 @@ function buildNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.6): HTM
       const b = sample(x, y + 1);
       const br = sample(x + 1, y + 1);
 
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const len = Math.hypot(dx, dy, dz);
+      const dX = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dY = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dZ = 1.0;
+      const invLen = 1 / Math.hypot(dX, dY, dZ);
 
       const idx = (y * w + x) * 4;
-      dst.data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
-      dst.data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
-      dst.data[idx + 2] = Math.round(((dz / len) * 0.5 + 0.5) * 255);
-      dst.data[idx + 3] = 255;
+      out.data[idx] = Math.round((-dX * invLen * 0.5 + 0.5) * 255);
+      out.data[idx + 1] = Math.round((-dY * invLen * 0.5 + 0.5) * 255);
+      out.data[idx + 2] = Math.round((dZ * invLen * 0.5 + 0.5) * 255);
+      out.data[idx + 3] = 255;
     }
   }
-  oCtx.putImageData(dst, 0, 0);
-  return out;
+  nCtx.putImageData(out, 0, 0);
+  return nCanvas;
 }
 
-function buildTextures(kind: TextureKind, baseHex: string, repeatX = 1, repeatY = 1) {
+function buildTextures(kind: TextureKind, baseHex: string): MapPair | null {
   const size = 256;
-  const albedoPair = makeCanvas(size);
-  const bumpPair = makeCanvas(size);
-  if (!albedoPair || !bumpPair) return null;
+  const albedoSetup = createCanvas(size);
+  const heightSetup = createCanvas(size);
+  if (!albedoSetup || !heightSetup) return null;
 
-  const [aCanvas, aCtx] = albedoPair;
-  const [bCanvas, bCtx] = bumpPair;
-  const rng = seededRand(kind.length * 9173 + baseHex.charCodeAt(1) * 131 + repeatX * 17);
+  const [aCanvas, aCtx] = albedoSetup;
+  const [hCanvas, hCtx] = heightSetup;
 
   aCtx.fillStyle = baseHex;
   aCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = '#808080';
+  hCtx.fillRect(0, 0, size, size);
 
   if (kind === 'woodPlanks') {
-    const plankH = 32;
-    for (let row = 0; row < size / plankH; row++) {
-      const y = row * plankH;
-      const tone = (rng() - 0.5) * 22;
-      aCtx.fillStyle = tone > 0 ? `rgba(255,220,175,${0.08 + rng() * 0.08})` : `rgba(20,10,4,${0.12 + rng() * 0.1})`;
-      aCtx.fillRect(0, y, size, plankH - 3);
-      for (let g = 0; g < 12; g++) {
-        const gy = y + 2 + rng() * (plankH - 6);
-        aCtx.fillStyle = rng() > 0.5 ? 'rgba(35,16,5,0.22)' : 'rgba(255,220,175,0.08)';
-        aCtx.fillRect(0, gy, size, 1 + rng() * 1.4);
-        bCtx.fillStyle = rng() > 0.5 ? '#646464' : '#9c9c9c';
-        bCtx.fillRect(0, gy, size, 1);
+    const planks = 6;
+    const ph = size / planks;
+    for (let p = 0; p < planks; p++) {
+      const y = p * ph;
+      const shade = (hash2(p, 1) - 0.5) * 18;
+      aCtx.fillStyle = shade >= 0 ? `rgba(255,220,175,${shade / 255})` : `rgba(25,12,4,${-shade / 255})`;
+      aCtx.fillRect(0, y, size, ph);
+      for (let g = 0; g < 18; g++) {
+        const gy = y + hash2(p, g + 10) * (ph - 4) + 2;
+        aCtx.fillStyle = 'rgba(40,22,8,0.08)';
+        aCtx.fillRect(0, gy, size, 1.5);
+        hCtx.fillStyle = 'rgba(110,110,110,0.45)';
+        hCtx.fillRect(0, gy, size, 1.5);
       }
-      aCtx.fillStyle = 'rgba(14,7,2,0.75)';
-      aCtx.fillRect(0, y + plankH - 3, size, 3);
-      bCtx.fillStyle = '#181818';
-      bCtx.fillRect(0, y + plankH - 3, size, 3);
-      const jointX = ((row * 97) % 190) + 24;
-      aCtx.fillRect(jointX, y, 2, plankH);
-      bCtx.fillRect(jointX, y, 2, plankH);
+      aCtx.fillStyle = 'rgba(15,8,2,0.45)';
+      aCtx.fillRect(0, y, size, 2.5);
+      hCtx.fillStyle = '#242424';
+      hCtx.fillRect(0, y, size, 3);
+    }
+  } else if (kind === 'brickWall') {
+    const rows = 8;
+    const cols = 4;
+    const bh = size / rows;
+    const bw = size / cols;
+    // Light mortar joints
+    aCtx.fillStyle = 'rgba(205,196,184,0.34)';
+    aCtx.fillRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 0 ? 0 : bw * 0.5;
+      for (let c = -1; c <= cols; c++) {
+        const bx = c * bw + offset;
+        const by = r * bh;
+        const tint = hash2(r, c + 4);
+        aCtx.fillStyle = tint > 0.6 ? 'rgba(255,140,105,0.22)' : tint < 0.3 ? 'rgba(65,18,12,0.28)' : 'rgba(165,58,42,0.16)';
+        aCtx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+        hCtx.fillStyle = '#d4d4d4';
+        hCtx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+      }
+      hCtx.fillStyle = '#383838';
+      hCtx.fillRect(0, r * bh, size, 3);
+    }
+  } else if (kind === 'limestone' || kind === 'terracotta') {
+    const tile = size / 4;
+    for (let ry = 0; ry < 4; ry++) {
+      for (let cx = 0; cx < 4; cx++) {
+        const x = cx * tile + (ry % 2 === 1 ? tile * 0.5 : 0);
+        const y = ry * tile;
+        const v = hash2(cx + 9, ry + 3);
+        aCtx.fillStyle = v > 0.55 ? 'rgba(255,248,232,0.14)' : 'rgba(92,70,48,0.12)';
+        aCtx.fillRect((x % size) + 2, y + 2, tile - 4, tile - 4);
+        hCtx.fillStyle = '#b4b4b4';
+        hCtx.fillRect((x % size) + 2, y + 2, tile - 4, tile - 4);
+      }
+    }
+    aCtx.strokeStyle = 'rgba(70,58,44,0.24)';
+    aCtx.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) {
+      aCtx.beginPath();
+      aCtx.moveTo(0, i * tile);
+      aCtx.lineTo(size, i * tile);
+      aCtx.stroke();
+    }
+  } else if (kind === 'hedgeLeaf') {
+    for (let i = 0; i < 420; i++) {
+      const lx = hash2(i, 1) * size;
+      const ly = hash2(i, 2) * size;
+      const lr = 4 + hash2(i, 3) * 8;
+      aCtx.fillStyle = hash2(i, 4) > 0.5 ? 'rgba(130,195,90,0.28)' : 'rgba(22,55,18,0.3)';
+      aCtx.beginPath();
+      aCtx.arc(lx, ly, lr, 0, Math.PI * 2);
+      aCtx.fill();
+      hCtx.fillStyle = hash2(i, 4) > 0.5 ? '#c8c8c8' : '#585858';
+      hCtx.beginPath();
+      hCtx.arc(lx, ly, lr * 0.85, 0, Math.PI * 2);
+      hCtx.fill();
+    }
+  } else if (kind === 'tarpBlue') {
+    for (let y = 0; y < size; y += 16) {
+      aCtx.fillStyle = y % 32 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(8,24,48,0.1)';
+      aCtx.fillRect(0, y, size, 12);
+      hCtx.fillStyle = y % 32 === 0 ? '#a8a8a8' : '#707070';
+      hCtx.fillRect(0, y, size, 12);
+    }
+  } else if (kind === 'camoCloth') {
+    // Stylized woodland camo blobs for Breacher trousers
+    const colors = ['rgba(48,66,42,0.55)', 'rgba(88,104,68,0.45)', 'rgba(38,34,26,0.55)', 'rgba(116,102,76,0.35)'];
+    for (let i = 0; i < 46; i++) {
+      const cx = hash2(i, 5) * size;
+      const cy = hash2(i, 6) * size;
+      const rx = 14 + hash2(i, 7) * 26;
+      const ry = 10 + hash2(i, 8) * 18;
+      aCtx.fillStyle = colors[i % colors.length];
+      aCtx.beginPath();
+      aCtx.ellipse(cx, cy, rx, ry, hash2(i, 9) * Math.PI, 0, Math.PI * 2);
+      aCtx.fill();
     }
   } else if (kind === 'metalCrate') {
-    for (let x = 0; x < size; x += 16) {
-      const grad = aCtx.createLinearGradient(x, 0, x + 16, 0);
-      grad.addColorStop(0, 'rgba(255,255,255,0.16)');
-      grad.addColorStop(0.5, 'rgba(0,0,0,0.04)');
-      grad.addColorStop(0.55, 'rgba(0,0,0,0.36)');
-      grad.addColorStop(1, 'rgba(255,255,255,0.08)');
-      aCtx.fillStyle = grad;
-      aCtx.fillRect(x, 0, 16, size);
-      bCtx.fillStyle = '#e0e0e0';
-      bCtx.fillRect(x, 0, 7, size);
-      bCtx.fillStyle = '#282828';
-      bCtx.fillRect(x + 8, 0, 7, size);
+    aCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+    aCtx.lineWidth = 4;
+    aCtx.strokeRect(10, 10, size - 20, size - 20);
+    for (let y = 24; y < size - 24; y += 22) {
+      aCtx.fillStyle = 'rgba(0,0,0,0.18)';
+      aCtx.fillRect(24, y, size - 48, 8);
+      hCtx.fillStyle = '#a8a8a8';
+      hCtx.fillRect(24, y, size - 48, 8);
     }
-    for (let i = 0; i < 240; i++) {
-      aCtx.fillStyle = rng() > 0.35 ? 'rgba(120,53,15,0.14)' : 'rgba(255,255,255,0.05)';
-      aCtx.fillRect(rng() * size, rng() * size, 2 + rng() * 7, 1 + rng() * 4);
-    }
-    aCtx.fillStyle = 'rgba(0,0,0,0.42)';
-    aCtx.fillRect(0, 0, size, 12);
-    aCtx.fillRect(0, size - 12, size, 12);
-  } else if (kind === 'cliffRock') {
-    for (let i = 0; i < 900; i++) {
-      const rx = rng() * size;
-      const ry = rng() * size;
-      const w = 4 + rng() * 20;
-      const h = 3 + rng() * 12;
-      const light = rng() > 0.48;
-      aCtx.fillStyle = light ? 'rgba(225,220,210,0.1)' : 'rgba(15,12,10,0.22)';
-      aCtx.fillRect(rx, ry, w, h);
-      bCtx.fillStyle = light ? '#c2c2c2' : '#323232';
-      bCtx.fillRect(rx, ry, w, h);
-    }
-  } else if (kind === 'concrete' || kind === 'asphalt') {
-    for (let i = 0; i < 2200; i++) {
-      const x = rng() * size;
-      const y = rng() * size;
-      const r = 1 + rng() * 2.2;
-      const light = rng() > 0.5;
-      aCtx.fillStyle = light ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.11)';
-      aCtx.fillRect(x, y, r, r);
-      bCtx.fillStyle = light ? 'rgba(230,230,230,0.28)' : 'rgba(40,40,40,0.32)';
-      bCtx.fillRect(x, y, r, r);
+  } else if (kind === 'concrete' || kind === 'sandstone' || kind === 'cliffRock' || kind === 'asphalt') {
+    const speckleCount = kind === 'asphalt' ? 520 : 380;
+    for (let i = 0; i < speckleCount; i++) {
+      const px = hash2(i, 1) * size;
+      const py = hash2(i, 2) * size;
+      const r = 1.5 + hash2(i, 3) * (kind === 'cliffRock' ? 9 : 4);
+      const light = hash2(i, 4) > 0.5;
+      aCtx.fillStyle = light ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+      aCtx.fillRect(px, py, r, r);
+      hCtx.fillStyle = light ? '#9a9a9a' : '#6a6a6a';
+      hCtx.fillRect(px, py, r, r);
     }
     if (kind === 'concrete') {
-      aCtx.strokeStyle = 'rgba(0,0,0,0.42)';
+      // Crisp industrial expansion seams on factory floor/walls
+      aCtx.strokeStyle = 'rgba(15,23,42,0.16)';
       aCtx.lineWidth = 2;
-      bCtx.strokeStyle = '#1f1f1f';
-      bCtx.lineWidth = 3;
-      for (const px of [0, 128]) {
-        for (const py of [0, 128]) {
-          aCtx.strokeRect(px + 1, py + 1, 126, 126);
-          bCtx.strokeRect(px + 1, py + 1, 126, 126);
-        }
-      }
+      aCtx.strokeRect(1, 1, size - 2, size - 2);
     }
-  } else if (kind === 'sandstone') {
-    const rowH = 32;
-    for (let row = 0; row < 8; row++) {
-      const y = row * rowH;
-      const offset = row % 2 === 0 ? 0 : 32;
-      for (let col = -1; col < 5; col++) {
-        const x = col * 64 + offset;
-        aCtx.fillStyle = rng() > 0.5 ? 'rgba(255,236,200,0.1)' : 'rgba(65,36,12,0.14)';
-        aCtx.fillRect(x + 2, y + 2, 60, rowH - 4);
-        aCtx.strokeStyle = 'rgba(44,24,8,0.55)';
-        aCtx.lineWidth = 2;
-        aCtx.strokeRect(x, y, 64, rowH);
-        bCtx.fillStyle = '#9a9a9a';
-        bCtx.fillRect(x + 2, y + 2, 60, rowH - 4);
-        bCtx.strokeStyle = '#181818';
-        bCtx.lineWidth = 3;
-        bCtx.strokeRect(x, y, 64, rowH);
-      }
+  } else if (kind === 'satinFabric' || kind === 'hexArmor' || kind === 'carbon') {
+    // Smooth low-frequency tactical weave/satin grain (zero harsh checkerboard pixelation!)
+    for (let i = 0; i < 160; i++) {
+      const px = hash2(i, 1) * size;
+      const py = hash2(i, 2) * size;
+      aCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.026)';
+      aCtx.fillRect(px, py, 6, 3);
+      hCtx.fillStyle = i % 2 === 0 ? '#868686' : '#7a7a7a';
+      hCtx.fillRect(px, py, 6, 3);
     }
   } else if (kind === 'windowGlass') {
-    aCtx.fillStyle = '#1e293b';
+    const g = aCtx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, '#1e293b');
+    g.addColorStop(0.5, '#334155');
+    g.addColorStop(1, '#0f172a');
+    aCtx.fillStyle = g;
     aCtx.fillRect(0, 0, size, size);
-    const gl = aCtx.createLinearGradient(0, 0, size, size);
-    gl.addColorStop(0, 'rgba(147,197,253,0.28)');
-    gl.addColorStop(0.5, 'rgba(255,190,110,0.18)');
-    gl.addColorStop(1, 'rgba(15,23,42,0.65)');
-    aCtx.fillStyle = gl;
-    aCtx.fillRect(10, 10, size - 20, size - 20);
-    aCtx.fillStyle = '#3b2818';
-    aCtx.fillRect(0, 0, size, 12);
-    aCtx.fillRect(0, size - 12, size, 12);
-    aCtx.fillRect(0, 0, 12, size);
-    aCtx.fillRect(size - 12, 0, 12, size);
-    aCtx.fillRect(size / 2 - 5, 0, 10, size);
-    aCtx.fillRect(0, size / 2 - 5, size, 10);
-  } else if (kind === 'carbon') {
-    for (let y = 0; y < size; y += 8) {
-      for (let x = 0; x < size; x += 8) {
-        const alt = ((x + y) / 8) % 2 === 0;
-        aCtx.fillStyle = alt ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.22)';
-        aCtx.fillRect(x, y, 8, 4);
-        bCtx.fillStyle = alt ? '#b8b8b8' : '#404040';
-        bCtx.fillRect(x, y, 8, 4);
-      }
-    }
-  } else if (kind === 'hexArmor') {
-    aCtx.strokeStyle = 'rgba(255,255,255,0.12)';
-    aCtx.lineWidth = 1.5;
-    bCtx.strokeStyle = '#303030';
-    bCtx.lineWidth = 2;
-    const step = 14;
-    for (let y = 0; y < size + step; y += step) {
-      for (let x = 0; x < size + step; x += step) {
-        const ox = x + ((Math.floor(y / step) % 2) * step) / 2;
-        aCtx.strokeRect(ox, y, step - 3, step - 3);
-        bCtx.strokeRect(ox, y, step - 3, step - 3);
-      }
-    }
+    aCtx.strokeStyle = '#111827';
+    aCtx.lineWidth = 10;
+    aCtx.strokeRect(5, 5, size - 10, size - 10);
+    aCtx.beginPath();
+    aCtx.moveTo(size / 2, 0);
+    aCtx.lineTo(size / 2, size);
+    aCtx.moveTo(0, size / 2);
+    aCtx.lineTo(size, size / 2);
+    aCtx.stroke();
   }
 
-  const nCanvas = buildNormalCanvas(bCanvas, kind === 'metalCrate' ? 3.2 : 2.4);
+  const nCanvas = buildNormalCanvas(hCanvas, kind === 'satinFabric' || kind === 'hexArmor' || kind === 'carbon' ? 0.55 : 2.1);
 
-  return {
-    map: wrapTex(aCanvas, repeatX, repeatY, true),
-    bumpMap: wrapTex(bCanvas, repeatX, repeatY, false),
-    normalMap: wrapTex(nCanvas, repeatX, repeatY, false)
-  };
+  const map = new THREE.CanvasTexture(aCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const normalMap = new THREE.CanvasTexture(nCanvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+
+  const bumpMap = new THREE.CanvasTexture(hCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, normalMap, bumpMap };
 }
 
-export function getPbrMaps(
-  kind: TextureKind,
-  baseHex: string,
-  repeatX = 1,
-  repeatY = 1
-): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | null {
-  const key = `${kind}:${baseHex}:${repeatX}:${repeatY}`;
-  const hit = cache.get(key);
+export function getPbrMaps(kind: TextureKind, baseHex: string, repeatX = 1, repeatY = 1): MapPair | null {
+  const key = `${kind}:${baseHex}`;
+  let base = cache.get(key);
+  if (!base) {
+    const created = buildTextures(kind, baseHex);
+    if (!created) return null;
+    base = created;
+    cache.set(key, base);
+  }
+  if (repeatX === 1 && repeatY === 1) return base;
+
+  const rKey = `${key}:${repeatX}x${repeatY}`;
+  const hit = cache.get(rKey);
   if (hit) return hit;
-  const built = buildTextures(kind, baseHex, repeatX, repeatY);
-  if (built) cache.set(key, built);
-  return built;
+
+  const cloneWithRepeat = (src: THREE.CanvasTexture, isColor = false) => {
+    const t = src.clone();
+    t.needsUpdate = true;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  const pair: MapPair = {
+    map: cloneWithRepeat(base.map, true),
+    normalMap: cloneWithRepeat(base.normalMap),
+    bumpMap: cloneWithRepeat(base.bumpMap)
+  };
+  cache.set(rKey, pair);
+  return pair;
 }
 
-let softParticleTex: THREE.CanvasTexture | null = null;
+/** Soft circular alpha sprite for muzzle/blast dust & ambient particles */
 export function getSoftParticleTexture(): THREE.CanvasTexture | null {
   if (softParticleTex) return softParticleTex;
-  const pair = makeCanvas(64);
-  if (!pair) return null;
-  const [canvas, ctx] = pair;
-  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.65)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad;
+  const setup = createCanvas(64);
+  if (!setup) return null;
+  const [canvas, ctx] = setup;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.62)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   softParticleTex = new THREE.CanvasTexture(canvas);
-  softParticleTex.needsUpdate = true;
   return softParticleTex;
 }

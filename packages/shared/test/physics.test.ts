@@ -57,7 +57,7 @@ function makeInput(overrides: Partial<PlayerInputFrame> = {}): PlayerInputFrame 
 
 describe('deterministic movement, spawns, raycast, and grenades', () => {
   it('moves forward, jumps with gravity, and applies momentum slide + slide delay cooldown', () => {
-    const map = MAPS.outpost;
+    const map = MAPS.vineyard;
     let p = makePlayer({ pos: { x: -18, y: 0, z: 0 } });
     for (let i = 0; i < 10; i++) {
       p = stepPlayerPhysics(p, makeInput({ forward: 1, seq: i }), map, DEFAULT_MATCH_MODIFIERS, 1 / 60);
@@ -89,23 +89,23 @@ describe('deterministic movement, spawns, raycast, and grenades', () => {
   });
 
   it('selects fixed logical spawns avoiding occupied pads and direct enemy LOS', () => {
-    const map = MAPS.outpost;
+    const map = MAPS.vineyard;
     const enemy = makePlayer({
       id: 'enemy',
       idHash: 2,
       team: 1,
-      pos: { x: -16, y: 0, z: -5 } // Standing near op_a1 (-19, 0, -5) with LOS to op_a1
+      pos: { x: -17, y: 0, z: -5 } // Standing near vy_a1 (-20, 0, -5) with LOS to vy_a1
     });
 
     const chosen = selectLogicalSpawn(map, 'tdm', 0, [enemy]);
     expect(map.spawns.alpha.some((s) => s.id === chosen.id)).toBe(true);
-    expect(chosen.id).not.toBe('op_a1');
+    expect(chosen.id).not.toBe('vy_a1');
     const dist = Math.hypot(chosen.pos.x - enemy.pos.x, chosen.pos.z - enemy.pos.z);
     expect(dist).toBeGreaterThan(3);
   });
 
   it('detects headshot vs body hit and blocks raycast on walls', () => {
-    const map = MAPS.outpost;
+    const map = MAPS.vineyard;
     const target = makePlayer({ id: 't1', idHash: 2, team: 1, pos: { x: -10, y: 0, z: -8 } });
 
     const headHit = raycastMapAndPlayers(
@@ -118,7 +118,7 @@ describe('deterministic movement, spawns, raycast, and grenades', () => {
     );
     expect(headHit.playerHit).toMatchObject({ playerId: 't1', isHeadshot: true });
 
-    // Blocked by outpost center monolith (x: -4..4, y: 0..2.2, z: -4..4)
+    // Blocked by vineyard central fountain terrace (x: -4.5..4.5, y: 0..2.2, z: -4.5..4.5)
     const blockedTarget = makePlayer({ id: 't2', idHash: 3, team: 1, pos: { x: 0, y: 0, z: -10 } });
     const blocked = raycastMapAndPlayers(
       { x: 0, y: 1.5, z: 6 },
@@ -133,7 +133,7 @@ describe('deterministic movement, spawns, raycast, and grenades', () => {
   });
 
   it('bounces frag grenades off walls, detonates after 2.5s, and caps self-damage at 50%', () => {
-    const map = MAPS.outpost;
+    const map = MAPS.vineyard;
     let nade: GrenadeSimState = {
       id: 1,
       ownerId: 'p1',

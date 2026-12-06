@@ -151,16 +151,20 @@ function ArmSegment({
   );
 }
 
-/** Sculpted gloved tactical hand with contoured fingers wrapping the weapon */
+/** Sculpted tactical hand with optional bare-skin fingers for SMG operative */
 function TacticalGlovedHand({
   position,
   armSign,
-  kind
+  kind,
+  fingerless = false
 }: {
   position: [number, number, number];
   armSign: number;
   kind: 'grip' | 'support';
+  fingerless?: boolean;
 }) {
+  const fingerColor = fingerless ? '#cfa082' : '#11151b';
+  const fingerRoughness = fingerless ? 0.54 : 0.62;
   return (
     <group position={position}>
       {/* Palm / Metacarpal Shell */}
@@ -179,23 +183,23 @@ function TacticalGlovedHand({
           {[-0.022, -0.007, 0.008, 0.022].map((zOff, i) => (
             <mesh key={i} position={[0.022 * armSign, 0.006, zOff]} rotation={[0, 0, -0.45 * armSign]}>
               <capsuleGeometry args={[0.0085, 0.032, 4, 8]} />
-              <meshStandardMaterial color="#11151b" roughness={0.62} />
+              <meshStandardMaterial color={fingerColor} roughness={fingerRoughness} />
             </mesh>
           ))}
           <mesh position={[-0.024 * armSign, 0.03, -0.008]} rotation={[0.4, 0, 0.55 * armSign]}>
             <capsuleGeometry args={[0.0095, 0.028, 4, 8]} />
-            <meshStandardMaterial color="#11151b" roughness={0.62} />
+            <meshStandardMaterial color={fingerColor} roughness={fingerRoughness} />
           </mesh>
         </>
       ) : (
         <>
           <mesh position={[0, -0.02, -0.03]} rotation={[0.6, 0, 0]}>
             <capsuleGeometry args={[0.009, 0.03, 4, 8]} />
-            <meshStandardMaterial color="#11151b" roughness={0.62} />
+            <meshStandardMaterial color={fingerColor} roughness={fingerRoughness} />
           </mesh>
           <mesh position={[-0.022 * armSign, 0.018, -0.022]} rotation={[0.5, 0, 0]}>
             <capsuleGeometry args={[0.009, 0.028, 4, 8]} />
-            <meshStandardMaterial color="#11151b" roughness={0.62} />
+            <meshStandardMaterial color={fingerColor} roughness={fingerRoughness} />
           </mesh>
         </>
       )}
@@ -205,15 +209,27 @@ function TacticalGlovedHand({
 
 export function FirstPersonArms({
   activeSlot,
+  weaponId = 'ar',
   leftHanded = false,
   reloadProgress = 0
 }: {
   activeSlot: ActiveSlot;
+  weaponId?: WeaponId;
   leftHanded?: boolean;
   reloadProgress?: number;
 }) {
-  const sleeveMaps = getPbrMaps('hexArmor', '#3c4338', 2, 2);
+  const sleeveColor =
+    weaponId === 'sniper'
+      ? '#14161c'
+      : weaponId === 'smg'
+        ? '#d8a686'
+        : weaponId === 'shotgun'
+          ? '#1e222a'
+          : '#384136';
+  const sleeveMaps = getPbrMaps('satinFabric', sleeveColor, 1, 1);
   const armSign = leftHanded ? -1 : 1;
+  const isTux = weaponId === 'sniper';
+  const isBareForearm = weaponId === 'smg';
 
   // Dynamic support-hand animation during magazine swap reload
   const reloadDip = reloadProgress > 0 ? Math.sin(Math.min(1, reloadProgress) * Math.PI) : 0;
@@ -226,10 +242,19 @@ export function FirstPersonArms({
           to={[0.01 * armSign, -0.025, -0.06]}
           radiusA={0.052}
           radiusB={0.036}
-          color="#3c4338"
-          normalMap={sleeveMaps?.normalMap}
+          color={sleeveColor}
+          normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
         />
-        <TacticalGlovedHand position={[0.005 * armSign, -0.022, -0.07]} armSign={armSign} kind="grip" />
+        {isTux && (
+          <ArmSegment
+            from={[0.026 * armSign, -0.065, -0.01]}
+            to={[0.012 * armSign, -0.035, -0.045]}
+            radiusA={0.039}
+            radiusB={0.038}
+            color="#f8fafc"
+          />
+        )}
+        <TacticalGlovedHand position={[0.005 * armSign, -0.022, -0.07]} armSign={armSign} kind="grip" fingerless={isBareForearm} />
       </group>
     );
   }
@@ -248,20 +273,38 @@ export function FirstPersonArms({
         to={leftHandPos}
         radiusA={0.054}
         radiusB={0.037}
-        color="#3c4338"
-        normalMap={sleeveMaps?.normalMap}
+        color={sleeveColor}
+        normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
       />
-      <TacticalGlovedHand position={leftHandPos} armSign={armSign} kind="support" />
+      {isTux && (
+        <ArmSegment
+          from={[-0.048 * armSign, -0.075 - reloadDip * 0.11, -0.185 + reloadDip * 0.1]}
+          to={[-0.018 * armSign, -0.042 - reloadDip * 0.13, -0.22 + reloadDip * 0.115]}
+          radiusA={0.041}
+          radiusB={0.039}
+          color="#f8fafc"
+        />
+      )}
+      <TacticalGlovedHand position={leftHandPos} armSign={armSign} kind="support" fingerless={isBareForearm} />
 
       <ArmSegment
         from={[0.16 * armSign, -0.26, 0.25]}
         to={rightHandPos}
         radiusA={0.052}
         radiusB={0.036}
-        color="#3c4338"
-        normalMap={sleeveMaps?.normalMap}
+        color={sleeveColor}
+        normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
       />
-      <TacticalGlovedHand position={rightHandPos} armSign={armSign} kind="grip" />
+      {isTux && (
+        <ArmSegment
+          from={[0.032 * armSign, -0.095, 0.088]}
+          to={[0.01 * armSign, -0.068, 0.058]}
+          radiusA={0.039}
+          radiusB={0.038}
+          color="#f8fafc"
+        />
+      )}
+      <TacticalGlovedHand position={rightHandPos} armSign={armSign} kind="grip" fingerless={isBareForearm} />
     </group>
   );
 }

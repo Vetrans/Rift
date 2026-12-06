@@ -1,4 +1,4 @@
-import { DEFAULT_MATCH_MODIFIERS, type ActiveSlot, type PublicUserDTO, type WeaponId } from '@rift/shared';
+import { DEFAULT_MATCH_MODIFIERS, type PublicUserDTO, type WeaponId } from '@rift/shared';
 import { useEffect, useState } from 'react';
 import { FirstPersonScene } from './game/FirstPersonScene.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from './game/netClient.js';
@@ -6,8 +6,22 @@ import { api, getAuthToken, setAuthToken } from './lib/api.js';
 import { useSettingsStore } from './lib/settingsStore.js';
 import { AuthGate } from './ui/AuthGate.js';
 import { LobbyLayout } from './ui/LobbyLayout.js';
-import { MatchHud } from './ui/MatchHud.js';
+import { MatchHud, type MatchHudState } from './ui/MatchHud.js';
 import { SettingsModal } from './ui/SettingsModal.js';
+
+const LAST_WEAPON_STORAGE_KEY = 'rift:last_weapon';
+
+function readStoredWeapon(): WeaponId {
+  try {
+    const val = localStorage.getItem(LAST_WEAPON_STORAGE_KEY);
+    if (val === 'ar' || val === 'smg' || val === 'sniper' || val === 'shotgun') {
+      return val;
+    }
+  } catch {
+    // ignore storage failures in private modes
+  }
+  return 'ar';
+}
 
 export function App() {
   const [user, setUser] = useState<PublicUserDTO | null>(null);
@@ -19,33 +33,21 @@ export function App() {
   const [activeMatch, setActiveMatch] = useState<LobbyRoomSummary | null>(null);
   const [paused, setPaused] = useState(false);
   const [showPauseSettings, setShowPauseSettings] = useState(false);
+  const [lastWeapon, setLastWeapon] = useState<WeaponId>(() => readStoredWeapon());
   const [killfeed, setKillfeed] = useState<Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>>([]);
-  const [hud, setHud] = useState<{
-    hp: number;
-    maxHp: number;
-    ammo: number;
-    maxAmmo: number;
-    nadesLeft: number;
-    weaponId: WeaponId;
-    activeSlot: ActiveSlot;
-    alive: boolean;
-    sliding: boolean;
-    ads: boolean;
-    matchRemainingSec?: number;
-    teamScores?: [number, number];
-    reloadProgress?: number;
-  }>({
+  const [hud, setHud] = useState<MatchHudState>({
     hp: 100,
     maxHp: 100,
     ammo: 30,
     maxAmmo: 30,
     nadesLeft: 2,
-    weaponId: 'ar',
+    weaponId: readStoredWeapon(),
     activeSlot: 0,
     alive: false,
     sliding: false,
     ads: false,
-    reloadProgress: 0
+    reloadProgress: 0,
+    nearbyNades: []
   });
 
   const setSettings = useSettingsStore((s) => s.setSettings);
@@ -88,6 +90,11 @@ export function App() {
           setActiveMatch(null);
         }
       }),
+      netClient.on('left_room', () => {
+        setPrivateRoom(null);
+        setActiveMatch(null);
+        setPaused(false);
+      }),
       netClient.on('match_joined', (room) => {
         setActiveMatch(room);
         setPrivateRoom(null);
@@ -96,7 +103,8 @@ export function App() {
           ...prev,
           matchRemainingSec: room.matchRemainingSec,
           teamScores: room.teamScores,
-          reloadProgress: 0
+          reloadProgress: 0,
+          nearbyNades: []
         }));
       }),
       netClient.on('party_state', (p) => setParty(p)),
@@ -176,6 +184,12 @@ export function App() {
             setPaused(false);
           }}
           onSelectClass={(weaponId) => {
+            setLastWeapon(weaponId);
+            try {
+              localStorage.setItem(LAST_WEAPON_STORAGE_KEY, weaponId);
+            } catch {
+              // ignore storage errors
+            }
             netClient.sendJson({ type: 'select_class', weaponId });
           }}
         />
@@ -190,9 +204,14 @@ export function App() {
       onlineCount={onlineCount}
       privateRoom={privateRoom}
       party={party}
+      lastWeapon={lastWeapon}
       onSignOut={handleSignOut}
       onUserUpdated={setUser}
       onJoinMatch={(room) => setActiveMatch(room)}
+      onLeaveRoom={() => {
+        setPrivateRoom(null);
+        setActiveMatch(null);
+      }}
     />
   );
 }

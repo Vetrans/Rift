@@ -63,9 +63,9 @@ export class RoomManager {
       return room;
     }
 
-    const availableMaps = (['ironworks', 'outpost'] as MapId[]).filter((m) => !vetoMaps.has(m));
+    const availableMaps = (['factory', 'vineyard'] as MapId[]).filter((m) => !vetoMaps.has(m));
     const availableModes = (['tdm', 'ffa'] as GameMode[]).filter((m) => !vetoModes.has(m));
-    const mapId = availableMaps[0] ?? 'ironworks';
+    const mapId = availableMaps[0] ?? 'factory';
     const mode = availableModes[0] ?? 'tdm';
     const room = this.createRoom({ mapId, mode, isPublic: true, isRanked: true });
     room.started = true;

@@ -3,23 +3,33 @@ import { useEffect, useState } from 'react';
 import { type LobbyRoomSummary } from '../game/netClient.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
 
+export interface NearbyNadeIndicator {
+  id: number;
+  distance: number;
+  /** Radians clockwise from top of screen (0 = in front, PI/2 = right, -PI/2 = left, PI = behind) */
+  angleRad: number;
+}
+
+export interface MatchHudState {
+  hp: number;
+  maxHp: number;
+  ammo: number;
+  maxAmmo: number;
+  nadesLeft: number;
+  weaponId: WeaponId;
+  activeSlot: ActiveSlot;
+  alive: boolean;
+  sliding: boolean;
+  ads: boolean;
+  matchRemainingSec?: number;
+  teamScores?: [number, number];
+  reloadProgress?: number;
+  nearbyNades?: NearbyNadeIndicator[];
+}
+
 interface MatchHudProps {
   room: LobbyRoomSummary;
-  hud: {
-    hp: number;
-    maxHp: number;
-    ammo: number;
-    maxAmmo: number;
-    nadesLeft: number;
-    weaponId: WeaponId;
-    activeSlot: ActiveSlot;
-    alive: boolean;
-    sliding: boolean;
-    ads: boolean;
-    matchRemainingSec?: number;
-    teamScores?: [number, number];
-    reloadProgress?: number;
-  };
+  hud: MatchHudState;
   killfeed: Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>;
   paused: boolean;
   onResume: () => void;
@@ -29,6 +39,8 @@ interface MatchHudProps {
 }
 
 const WEAPON_LABELS = ['AR', 'SMG', 'Sniper', 'Shotgun', 'Knife', 'Frag'];
+
+const SLIDE_STREAK_ANGLES = [0, 15, 32, 50, 68, 86, 104, 122, 140, 158, 176, 195, 214, 232, 250, 268, 286, 304, 322, 342];
 
 export function MatchHud({
   room,
@@ -71,9 +83,73 @@ export function MatchHud({
   const ch = settings.crosshair;
   const reloading = (hud.reloadProgress ?? 0) > 0 && hud.activeSlot === 0;
   const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && !reloading;
+  const nearbyNades = hud.nearbyNades ?? [];
+  const closestNadeDist = nearbyNades.reduce((min, n) => Math.min(min, n.distance), 99);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 select-none text-white">
+      {/* Smooth Radial Slide Speed Streaks along Screen Edges */}
+      {hud.alive && hud.sliding && !paused && (
+        <div
+          data-testid="slide-speed-lines"
+          className="fixed inset-0 overflow-hidden"
+          style={{
+            background: 'radial-gradient(circle, transparent 52%, rgba(255,255,255,0.12) 100%)'
+          }}
+        >
+          {SLIDE_STREAK_ANGLES.map((deg) => (
+            <div
+              key={deg}
+              className="absolute left-1/2 top-1/2 h-[2px] w-[58vw] origin-left"
+              style={{
+                transform: `rotate(${deg}deg) translateX(26vw)`,
+                background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.34) 55%, rgba(255,255,255,0.06) 100%)'
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Incoming Frag Grenade Red Danger Vignette & Directional Warning Indicators */}
+      {hud.alive && nearbyNades.length > 0 && (
+        <>
+          <div
+            data-testid="nade-danger-vignette"
+            className="fixed inset-0 transition-opacity duration-150"
+            style={{
+              background: `radial-gradient(circle, transparent 48%, rgba(239,68,68,${Math.max(
+                0.18,
+                Math.min(0.55, (14 - closestNadeDist) * 0.045)
+              )}) 100%)`
+            }}
+          />
+          <div className="fixed inset-0 flex items-center justify-center">
+            {nearbyNades.map((n) => (
+              <div
+                key={n.id}
+                data-testid="nade-warning-indicator"
+                className="absolute"
+                style={{
+                  transform: `rotate(${n.angleRad}rad) translateY(-108px)`
+                }}
+              >
+                <div
+                  className="flex flex-col items-center gap-0.5"
+                  style={{ transform: `rotate(${-n.angleRad}rad)` }}
+                >
+                  <div className="flex h-8 w-8 animate-pulse items-center justify-center rounded-full border-2 border-rose-400 bg-rose-600/85 shadow-lg shadow-rose-600/60">
+                    <span className="text-[11px] font-black text-white">!</span>
+                  </div>
+                  <span className="rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-black text-rose-300">
+                    FRAG {n.distance.toFixed(0)}m
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       {/* Sniper Scope Overlay */}
       {sniperScoped && (
         <div

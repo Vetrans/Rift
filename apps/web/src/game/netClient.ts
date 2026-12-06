@@ -90,6 +90,7 @@ export interface PartyState {
 export interface NetEventMap {
   welcome: { userId: string; idHash: number; username: string; serverTime?: number; party: PartyState; online: number };
   lobby_state: LobbyRoomSummary;
+  left_room: undefined;
   match_joined: LobbyRoomSummary;
   spawned: { weaponId: WeaponId; nadesLeft: number };
   snapshot: SnapshotPacket;
@@ -107,6 +108,7 @@ export interface NetEventMap {
 export interface NetCallbacks {
   onWelcome?: (data: NetEventMap['welcome']) => void;
   onLobbyState?: (room: LobbyRoomSummary) => void;
+  onLeftRoom?: () => void;
   onMatchJoined?: (room: LobbyRoomSummary) => void;
   onSpawned?: (data: NetEventMap['spawned']) => void;
   onSnapshot?: (snap: SnapshotPacket) => void;
@@ -243,6 +245,11 @@ export class GameNetClient {
         const room = msg.room as LobbyRoomSummary;
         this.callbacks.onLobbyState?.(room);
         this.emit('lobby_state', room);
+        break;
+      }
+      case 'left_room': {
+        this.callbacks.onLeftRoom?.();
+        this.emit('left_room', undefined);
         break;
       }
       case 'match_joined': {

@@ -2,7 +2,6 @@ import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
   WEAPONS,
-  type ActiveSlot,
   type GameMode,
   type MapId,
   type MatchModifiers,
@@ -26,30 +25,23 @@ interface LobbyLayoutProps {
   onlineCount: number;
   privateRoom: LobbyRoomSummary | null;
   party: PartyState | null;
+  lastWeapon?: WeaponId;
   onSignOut: () => void;
   onUserUpdated: (user: PublicUserDTO) => void;
   onJoinMatch: (room: LobbyRoomSummary) => void;
+  onLeaveRoom?: () => void;
 }
-
-type ShowcaseOption = WeaponId | 'knife' | 'frag';
-
-const SHOWCASE_ITEMS: Array<{ id: ShowcaseOption; label: string; weaponId: WeaponId; slot: ActiveSlot }> = [
-  { id: 'ar', label: 'AR', weaponId: 'ar', slot: 0 },
-  { id: 'smg', label: 'SMG', weaponId: 'smg', slot: 0 },
-  { id: 'sniper', label: 'SNIPER', weaponId: 'sniper', slot: 0 },
-  { id: 'shotgun', label: 'SHOTGUN', weaponId: 'shotgun', slot: 0 },
-  { id: 'knife', label: 'KNIFE', weaponId: 'ar', slot: 1 },
-  { id: 'frag', label: 'FRAG', weaponId: 'ar', slot: 2 }
-];
 
 export function LobbyLayout({
   user,
   onlineCount,
   privateRoom,
   party,
+  lastWeapon = 'ar',
   onSignOut,
   onUserUpdated,
-  onJoinMatch
+  onJoinMatch: _onJoinMatch,
+  onLeaveRoom
 }: LobbyLayoutProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
@@ -57,10 +49,8 @@ export function LobbyLayout({
   const [showMatchSettings, setShowMatchSettings] = useState(false);
   const [copied, setCopied] = useState(false);
   const [joinCode, setJoinCode] = useState('');
-  const [showcase, setShowcase] = useState<ShowcaseOption>('ar');
 
-  const activeShowcase = SHOWCASE_ITEMS.find((i) => i.id === showcase) ?? SHOWCASE_ITEMS[0];
-  const showcaseSpec = activeShowcase.slot === 0 ? WEAPONS[activeShowcase.weaponId] : null;
+  const lastWeaponSpec = WEAPONS[lastWeapon];
 
   const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +88,7 @@ export function LobbyLayout({
               }}
               camera={{ position: [0.04, 1.12, 2.78], fov: 40 }}
             >
-              <LobbyBackdrop user={user} showcaseWeapon={activeShowcase.weaponId} showcaseSlot={activeShowcase.slot} />
+              <LobbyBackdrop user={user} showcaseWeapon={lastWeapon} showcaseSlot={0} />
             </Canvas>
           </div>
         </>
@@ -186,42 +176,11 @@ export function LobbyLayout({
               )}
             </div>
 
-            {/* Bottom Weapon Inspector & Deployment Bar */}
+            {/* Bottom Last-Used Operator Summary & Deployment Bar */}
             <div className="flex flex-col items-center justify-between gap-4 pb-2 md:flex-row md:items-end">
-              {/* Weapon Loadout Previewer */}
-              <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-[#060914]/80 p-2.5 backdrop-blur-xl">
-                <div className="flex flex-wrap gap-1">
-                  {SHOWCASE_ITEMS.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setShowcase(item.id);
-                      }}
-                      className={`rounded px-2.5 py-1 text-[10px] font-black tracking-widest transition ${
-                        showcase === item.id
-                          ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950'
-                          : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
-                  <span className="font-semibold text-slate-200">
-                    {activeShowcase.slot === 1
-                      ? 'Tactical Combat Knife'
-                      : activeShowcase.slot === 2
-                        ? 'M67 Frag Grenade'
-                        : showcaseSpec?.name}
-                  </span>
-                  {showcaseSpec && (
-                    <span className="font-mono text-[10px] text-cyan-300">
-                      DMG {showcaseSpec.baseDamage} · MAG {showcaseSpec.magSize} · {showcaseSpec.reloadSec}s RLD
-                    </span>
-                  )}
-                </div>
+              <div className="rounded-lg border border-white/10 bg-[#060914]/75 px-3.5 py-2 backdrop-blur-xl">
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Active Loadout</div>
+                <div className="text-xs font-bold text-cyan-300">{lastWeaponSpec.name}</div>
               </div>
 
               {/* Match Host & Join Code Dock */}
@@ -248,7 +207,7 @@ export function LobbyLayout({
                 <button
                   onClick={() => {
                     soundEngine.playUiClick();
-                    netClient.sendJson({ type: 'create_private', mapId: 'ironworks', mode: 'tdm' });
+                    netClient.sendJson({ type: 'create_private', mapId: 'factory', mode: 'tdm' });
                   }}
                   className="rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 px-10 py-3 text-sm font-black uppercase tracking-[0.22em] text-slate-950 shadow-lg shadow-violet-500/20 transition hover:brightness-110"
                 >
@@ -344,7 +303,7 @@ export function LobbyLayout({
                 <div>
                   <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Arena Map</div>
                   <div className="grid grid-cols-2 gap-2">
-                    {(['ironworks', 'outpost'] as MapId[]).map((mId) => (
+                    {(['factory', 'vineyard'] as MapId[]).map((mId) => (
                       <button
                         key={mId}
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mapId: mId })}
@@ -404,8 +363,9 @@ export function LobbyLayout({
                   )}
                   <button
                     onClick={() => {
+                      soundEngine.playUiClick();
                       netClient.sendJson({ type: 'leave_room' });
-                      void onJoinMatch;
+                      onLeaveRoom?.();
                     }}
                     className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-sm font-bold uppercase text-rose-200 transition hover:bg-rose-500/30"
                   >

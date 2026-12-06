@@ -56,7 +56,7 @@ describe('RIFT web netClient listeners, non-host controls, and live HUD timer/re
     unsubApp();
   });
 
-  it('shows Ready button instead of Start for non-host in Match Briefing Lobby', () => {
+  it('shows Ready button instead of Start for non-host on Vineyard in Match Briefing Lobby', () => {
     render(
       <LobbyLayout
         user={MOCK_USER}
@@ -64,7 +64,7 @@ describe('RIFT web netClient listeners, non-host controls, and live HUD timer/re
         privateRoom={{
           id: 'r2',
           code: 'PRIV99',
-          mapId: 'outpost',
+          mapId: 'vineyard',
           mode: 'ffa',
           isRanked: false,
           isPublic: false,
@@ -92,7 +92,7 @@ describe('RIFT web netClient listeners, non-host controls, and live HUD timer/re
         room={{
           id: 'r1',
           code: 'ABC',
-          mapId: 'outpost',
+          mapId: 'vineyard',
           mode: 'tdm',
           isRanked: false,
           isPublic: false,

@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_KEYBINDS, DEFAULT_USER_SETTINGS, MAPS } from '@rift/shared';
-import { PredictionBuffer } from '../src/game/netClient.js';
+import { GameNetClient, PredictionBuffer } from '../src/game/netClient.js';
 import { useSettingsStore } from '../src/lib/settingsStore.js';
 
-describe('settings store and client-side prediction buffer', () => {
+describe('settings store, client-side prediction buffer, and left_room handling', () => {
   it('initializes with Rift defaults including Knife (Digit3) and Frag (Digit4 / KeyG) and updates cleanly', () => {
     const store = useSettingsStore.getState();
     expect(store.settings.video.fov).toBe(DEFAULT_USER_SETTINGS.video.fov);
@@ -17,7 +17,7 @@ describe('settings store and client-side prediction buffer', () => {
     expect(useSettingsStore.getState().settings.crosshair.centerDot).toBe(false);
   });
 
-  it('reconciles authoritative server snapshot and replays unacknowledged inputs', () => {
+  it('reconciles authoritative server snapshot on Vineyard and replays unacknowledged inputs', () => {
     const pred = new PredictionBuffer();
     pred.pushInput({
       seq: 1,
@@ -70,10 +70,22 @@ describe('settings store and client-side prediction buffer', () => {
         reloadingUntil: 0
       },
       1,
-      MAPS.outpost
+      MAPS.vineyard
     );
-    // Input seq=1 was acknowledged, so only seq=2 replayed -> moved along -Z
     expect(pred.pendingCount).toBe(1);
     expect(reconciled.pos.z).toBeLessThan(0);
+  });
+
+  it('emits left_room event and callback when server acknowledges leave_room', () => {
+    const client = new GameNetClient();
+    const onLeftCb = vi.fn();
+    const onLeftEvent = vi.fn();
+    client.setCallbacks({ onLeftRoom: onLeftCb });
+    const unsub = client.on('left_room', onLeftEvent);
+
+    (client as unknown as { handleJson: (m: Record<string, unknown>) => void }).handleJson({ type: 'left_room' });
+    expect(onLeftCb).toHaveBeenCalledTimes(1);
+    expect(onLeftEvent).toHaveBeenCalledTimes(1);
+    unsub();
   });
 });

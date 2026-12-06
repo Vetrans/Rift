@@ -3,12 +3,13 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SceneEnvironment } from '../environments/SceneEnvironment.js';
-import { getPbrMaps, getSoftParticleTexture } from '../materials/pbrTextures.js';
+import { getPbrMaps, getSoftParticleTexture, type TextureKind } from '../materials/pbrTextures.js';
 import { createSkyMaterial } from '../shaders/fxShaders.js';
 
 export interface RenderBoxDescriptor {
   id: string;
   kind: 'box' | 'ramp';
+  material: AABBCollider['material'];
   position: [number, number, number];
   size: [number, number, number];
   color: string;
@@ -22,13 +23,40 @@ export function getMapRenderBoxes(mapId: MapId): RenderBoxDescriptor[] {
   return map.colliders.map((c) => ({
     id: c.id,
     kind: c.kind,
+    material: c.material,
     position: [(c.min.x + c.max.x) / 2, (c.min.y + c.max.y) / 2, (c.min.z + c.max.z) / 2],
     size: [c.max.x - c.min.x, c.max.y - c.min.y, c.max.z - c.min.z],
-    color: c.color ?? '#5a6675',
+    color: c.color ?? '#788290',
     rampDir: c.rampDir,
     min: c.min,
     max: c.max
   }));
+}
+
+function textureForMaterial(mat: AABBCollider['material']): TextureKind {
+  switch (mat) {
+    case 'brick':
+      return 'brickWall';
+    case 'crate':
+      return 'woodPlanks';
+    case 'metal':
+      return 'metalCrate';
+    case 'tarp':
+      return 'tarpBlue';
+    case 'hedge':
+      return 'hedgeLeaf';
+    case 'limestone':
+      return 'limestone';
+    case 'terracotta':
+      return 'terracotta';
+    case 'sandstone':
+      return 'sandstone';
+    case 'wood':
+      return 'woodPlanks';
+    case 'concrete':
+    default:
+      return 'concrete';
+  }
 }
 
 function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) {
@@ -85,7 +113,7 @@ function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) 
     return g;
   }, [desc]);
 
-  const maps = getPbrMaps(mapId === 'outpost' ? 'woodPlanks' : 'metalCrate', desc.color, 2, 2);
+  const maps = getPbrMaps(mapId === 'vineyard' ? 'limestone' : 'concrete', desc.color, 2, 2);
 
   return (
     <mesh geometry={geo} receiveShadow castShadow>
@@ -93,34 +121,27 @@ function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) 
         color={desc.color}
         map={maps?.map}
         normalMap={maps?.normalMap}
-        roughness={0.62}
-        metalness={0.38}
+        roughness={0.78}
+        metalness={mapId === 'factory' ? 0.16 : 0.06}
         side={THREE.DoubleSide}
       />
     </mesh>
   );
 }
 
-/** 3D Architectural Dressing around Colliders: Shipping containers get steel corner posts & door lock bars; crates get wooden pallets + corner cleats */
+/** 3D Architectural Dressing around Colliders */
 function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
   const isCont = b.id.includes('cont');
   const isCrate = b.id.includes('crate');
-  const isPerimeter = b.id.includes('wall_n') || b.id.includes('wall_s') || b.id.includes('wall_w') || b.id.includes('wall_e');
   const isDeck = b.id.includes('deck') || b.id.includes('catwalk');
+  const isHedge = b.material === 'hedge';
+  const isTarp = b.material === 'tarp';
+  const isArchWall = mapId === 'vineyard' && (b.id.includes('arch') || b.id.includes('wall'));
 
-  const texKind = isCont || isDeck || b.id.includes('baffle')
-    ? 'metalCrate'
-    : isCrate
-      ? 'woodPlanks'
-      : isPerimeter
-        ? mapId === 'outpost'
-          ? 'sandstone'
-          : 'woodPlanks'
-        : 'concrete';
-  const surfaceColor = isPerimeter && mapId === 'ironworks' ? '#7a5638' : b.color;
-  const repX = Math.max(1, Math.round(Math.max(b.size[0], b.size[2]) / 3.5));
-  const repY = Math.max(1, Math.round(b.size[1] / 2.8));
-  const maps = getPbrMaps(texKind, surfaceColor, repX, repY);
+  const texKind = textureForMaterial(b.material);
+  const repX = Math.max(1, Math.round(Math.max(b.size[0], b.size[2]) / 3.2));
+  const repY = Math.max(1, Math.round(b.size[1] / 2.6));
+  const maps = getPbrMaps(texKind, b.color, repX, repY);
   const [sx, sy, sz] = b.size;
 
   return (
@@ -128,15 +149,15 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
       <mesh castShadow receiveShadow>
         <boxGeometry args={b.size} />
         <meshStandardMaterial
-          color={surfaceColor}
+          color={b.color}
           map={maps?.map}
           normalMap={maps?.normalMap}
-          roughness={isCont ? 0.5 : 0.8}
-          metalness={isCont || isDeck ? 0.48 : 0.12}
+          roughness={isCont ? 0.48 : isHedge ? 0.92 : 0.82}
+          metalness={isCont || isDeck ? 0.42 : 0.06}
         />
       </mesh>
 
-      {/* Shipping Container Corner Frame Posts & Locking Vertical Bars */}
+      {/* Shipping Container Frame & Blue Tarp Straps */}
       {isCont && (
         <>
           {[
@@ -147,22 +168,22 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
           ].map(([cx, cz], i) => (
             <mesh key={i} position={[cx, 0, cz]} castShadow>
               <boxGeometry args={[0.26, sy + 0.06, 0.26]} />
-              <meshStandardMaterial color="#18202c" metalness={0.78} roughness={0.34} />
+              <meshStandardMaterial color="#18202c" metalness={0.76} roughness={0.34} />
             </mesh>
           ))}
-          <mesh position={[0, sy / 2 - 0.08, 0]}>
-            <boxGeometry args={[sx + 0.08, 0.14, sz + 0.08]} />
-            <meshStandardMaterial color="#18202c" metalness={0.78} roughness={0.34} />
+          <mesh position={[0, sy / 2 - 0.06, 0]}>
+            <boxGeometry args={[sx + 0.1, 0.14, sz + 0.1]} />
+            <meshStandardMaterial color={isTarp ? '#1d4ed8' : '#1e293b'} roughness={isTarp ? 0.72 : 0.36} />
           </mesh>
         </>
       )}
 
-      {/* Wooden Supply Crate Timber Cleat Rim */}
+      {/* Wooden Pallet Trim */}
       {isCrate && (
         <>
-          <mesh position={[0, sy / 2 - 0.06, 0]} castShadow>
-            <boxGeometry args={[sx + 0.1, 0.14, sz + 0.1]} />
-            <meshStandardMaterial color="#422c1a" roughness={0.86} />
+          <mesh position={[0, sy / 2 - 0.05, 0]} castShadow>
+            <boxGeometry args={[sx + 0.08, 0.12, sz + 0.08]} />
+            <meshStandardMaterial color="#5c3d24" roughness={0.86} />
           </mesh>
           <mesh position={[0, -sy / 2 + 0.06, 0]}>
             <boxGeometry args={[sx + 0.1, 0.12, sz + 0.1]} />
@@ -171,14 +192,36 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
         </>
       )}
 
-      {/* Deck / Catwalk Safety Railings */}
-      {isDeck && (
+      {/* Vineyard Hedge Stone Planter Curb + Organic Leaf Canopy Crown */}
+      {isHedge && (
+        <>
+          <mesh position={[0, -sy / 2 + 0.18, 0]} castShadow receiveShadow>
+            <boxGeometry args={[sx + 0.24, 0.36, sz + 0.24]} />
+            <meshStandardMaterial color="#c9b496" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, sy / 2 + 0.05, 0]} castShadow>
+            <boxGeometry args={[sx * 0.94, 0.18, sz * 0.94]} />
+            <meshStandardMaterial color="#366b2d" roughness={0.94} />
+          </mesh>
+        </>
+      )}
+
+      {/* Limestone Villa Cornice Cap */}
+      {isArchWall && (
+        <mesh position={[0, sy / 2 + 0.09, 0]} castShadow>
+          <boxGeometry args={[sx + 0.16, 0.18, sz + 0.16]} />
+          <meshStandardMaterial color="#e5d5bc" roughness={0.78} />
+        </mesh>
+      )}
+
+      {/* Factory Catwalk Safety Railings */}
+      {isDeck && mapId === 'factory' && (
         <group position={[0, sy / 2, 0]}>
           {[-sz / 2 + 0.08, sz / 2 - 0.08].map((rz, ri) => (
             <group key={ri} position={[0, 0, rz]}>
               <mesh position={[0, 0.92, 0]}>
-                <boxGeometry args={[sx, 0.05, 0.05]} />
-                <meshStandardMaterial color="#eab308" metalness={0.5} roughness={0.4} />
+                <boxGeometry args={[sx, 0.055, 0.055]} />
+                <meshStandardMaterial color="#eab308" metalness={0.45} roughness={0.38} />
               </mesh>
               <mesh position={[0, 0.48, 0]}>
                 <boxGeometry args={[sx, 0.04, 0.04]} />
@@ -197,122 +240,210 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
           ))}
         </group>
       )}
-    </group>
-  );
-}
 
-/** Flush interior 3D building facades with protruding buttresses, recessed window frames, gable overhangs & lanterns */
-function InnerWallBuildingBay({
-  position,
-  rotationY = 0,
-  width = 24,
-  height = 11,
-  withLantern = true
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-  width?: number;
-  height?: number;
-  withLantern?: boolean;
-}) {
-  const winMaps = getPbrMaps('windowGlass', '#243447', 1, 1);
-  const roofMaps = getPbrMaps('metalCrate', '#3b434f', 3, 1);
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Protruding Timber/Concrete Pilaster Buttresses */}
-      {[-width * 0.46, 0, width * 0.46].map((px, i) => (
-        <mesh key={i} position={[px, height / 2, 0.22]} castShadow receiveShadow>
-          <boxGeometry args={[0.52, height, 0.44]} />
-          <meshStandardMaterial color="#382516" roughness={0.88} />
-        </mesh>
-      ))}
-      {/* Overhanging Corrugated Roof Eave w/ Rafter Tails */}
-      <mesh position={[0, height - 0.35, 0.72]} rotation={[0.16, 0, 0]} castShadow receiveShadow>
-        <boxGeometry args={[width, 0.3, 1.65]} />
-        <meshStandardMaterial color="#424a56" map={roofMaps?.map} normalMap={roofMaps?.normalMap} roughness={0.65} metalness={0.44} />
-      </mesh>
-      <mesh position={[0, 4.15, 0.14]} castShadow>
-        <boxGeometry args={[width, 0.32, 0.28]} />
-        <meshStandardMaterial color="#47311e" roughness={0.88} />
-      </mesh>
-      {/* Framed Windows w/ Projecting Window Sills */}
-      {[-width * 0.25, width * 0.25].map((wx, wi) =>
-        [2.2, 6.2].map((wy, fi) =>
-          wy + 1.1 < height ? (
-            <group key={`${wi}-${fi}`} position={[wx, wy, 0.08]}>
-              <mesh>
-                <boxGeometry args={[1.65, 2.05, 0.1]} />
-                <meshStandardMaterial
-                  color="#334155"
-                  map={winMaps?.map}
-                  roughness={0.22}
-                  metalness={0.4}
-                  emissive="#f59e0b"
-                  emissiveIntensity={fi === 1 ? 0.26 : 0.12}
-                />
-              </mesh>
-              <mesh position={[0, -1.06, 0.12]}>
-                <boxGeometry args={[1.9, 0.14, 0.28]} />
-                <meshStandardMaterial color="#2f2014" roughness={0.85} />
-              </mesh>
-            </group>
-          ) : null
-        )
-      )}
-      {withLantern && (
-        <group position={[0, 4.45, 0.75]}>
-          <mesh position={[0, 0.22, -0.34]}>
-            <boxGeometry args={[0.14, 0.14, 0.8]} />
-            <meshStandardMaterial color="#2a1c12" roughness={0.8} />
-          </mesh>
-          <mesh>
-            <coneGeometry args={[0.36, 0.24, 8]} />
-            <meshStandardMaterial color="#1f2937" metalness={0.8} roughness={0.35} />
-          </mesh>
-          <mesh position={[0, -0.14, 0]}>
-            <sphereGeometry args={[0.14, 10, 10]} />
-            <meshBasicMaterial color="#ffd584" />
-          </mesh>
-          <pointLight color="#ffaa4c" intensity={20} distance={24} decay={1.8} />
+      {/* Vineyard Fountain Patio Balustrade Corner Posts */}
+      {b.id === 'vy_center_deck' && (
+        <group position={[0, sy / 2, 0]}>
+          {[
+            [-sx / 2 + 0.22, -sz / 2 + 0.22],
+            [sx / 2 - 0.22, -sz / 2 + 0.22],
+            [-sx / 2 + 0.22, sz / 2 - 0.22],
+            [sx / 2 - 0.22, sz / 2 - 0.22]
+          ].map(([px, pz], i) => (
+            <mesh key={i} position={[px, 0.45, pz]} castShadow>
+              <cylinderGeometry args={[0.14, 0.18, 0.9, 10]} />
+              <meshStandardMaterial color="#e0ceb0" roughness={0.78} />
+            </mesh>
+          ))}
         </group>
       )}
     </group>
   );
 }
 
-/** 3D Extruded Concrete Jersey Barrier & Industrial Fuel Tank Props */
-function JerseyBarrier({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
-  const geo = useMemo(() => {
-    const s = new THREE.Shape();
-    s.moveTo(-0.34, 0);
-    s.lineTo(0.34, 0);
-    s.lineTo(0.18, 0.88);
-    s.lineTo(-0.18, 0.88);
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 2.4, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
-    g.translate(0, 0, -1.2);
-    g.computeVertexNormals();
-    return g;
-  }, []);
-  const maps = getPbrMaps('concrete', '#78808a', 1, 1);
+/** Factory Bay Roller Shutters, Concrete Pillars, Overhead Windows */
+function FactoryWarehouseFacade({
+  position,
+  rotationY = 0,
+  width = 28,
+  height = 12
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  width?: number;
+  height?: number;
+}) {
+  const shutterMaps = getPbrMaps('metalCrate', '#55606e', 2, 3);
+  const winMaps = getPbrMaps('windowGlass', '#334155', 2, 1);
+
   return (
-    <mesh geometry={geo} position={position} rotation={[0, rotationY, 0]} castShadow receiveShadow>
-      <meshStandardMaterial color="#78808a" map={maps?.map} normalMap={maps?.normalMap} roughness={0.88} />
-    </mesh>
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {[-width * 0.46, 0, width * 0.46].map((px, i) => (
+        <mesh key={i} position={[px, height / 2, 0.28]} castShadow receiveShadow>
+          <boxGeometry args={[0.75, height, 0.55]} />
+          <meshStandardMaterial color="#b49d7d" roughness={0.86} />
+        </mesh>
+      ))}
+      {/* Metallic Roller Loading Bay Door */}
+      <group position={[-width * 0.22, 2.75, 0.14]}>
+        <mesh castShadow receiveShadow>
+          <boxGeometry args={[5.4, 5.5, 0.18]} />
+          <meshStandardMaterial color="#55606e" map={shutterMaps?.map} normalMap={shutterMaps?.normalMap} metalness={0.62} roughness={0.42} />
+        </mesh>
+        <mesh position={[0, 2.82, 0.08]}>
+          <boxGeometry args={[5.8, 0.22, 0.3]} />
+          <meshStandardMaterial color="#eab308" roughness={0.45} />
+        </mesh>
+      </group>
+      {/* Clerestory Industrial Windows */}
+      {[-width * 0.22, width * 0.22].map((wx, wi) => (
+        <mesh key={wi} position={[wx, 8.6, 0.12]}>
+          <boxGeometry args={[6.4, 2.1, 0.14]} />
+          <meshStandardMaterial color="#64748b" map={winMaps?.map} roughness={0.22} metalness={0.45} emissive="#e0f2fe" emissiveIntensity={0.24} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
-function FuelSiloTank({ position }: { position: [number, number, number] }) {
+/** Sunlit Orange Industrial Forklift Prop (Factory) */
+function ForkliftProp({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Chassis */}
+      <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.25, 0.72, 2.1]} />
+        <meshStandardMaterial color="#ea580c" roughness={0.48} metalness={0.22} />
+      </mesh>
+      {/* Counterweight */}
+      <mesh position={[0, 0.72, 0.85]} castShadow>
+        <boxGeometry args={[1.2, 0.65, 0.5]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.6} metalness={0.4} />
+      </mesh>
+      {/* Roll Cage Roof */}
+      {[
+        [-0.52, -0.5],
+        [0.52, -0.5],
+        [-0.52, 0.55],
+        [0.52, 0.55]
+      ].map(([px, pz], i) => (
+        <mesh key={i} position={[px, 1.45, pz]} castShadow>
+          <boxGeometry args={[0.09, 1.15, 0.09]} />
+          <meshStandardMaterial color="#111827" metalness={0.7} roughness={0.35} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.02, 0.02]} castShadow>
+        <boxGeometry args={[1.15, 0.08, 1.2]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.32} />
+      </mesh>
+      {/* Vertical Mast & Forks */}
+      <mesh position={[-0.36, 1.32, -1.12]} castShadow>
+        <boxGeometry args={[0.1, 2.4, 0.12]} />
+        <meshStandardMaterial color="#111827" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position={[0.36, 1.32, -1.12]} castShadow>
+        <boxGeometry args={[0.1, 2.4, 0.12]} />
+        <meshStandardMaterial color="#111827" metalness={0.8} roughness={0.3} />
+      </mesh>
+      {[-0.3, 0.3].map((fx, i) => (
+        <mesh key={i} position={[fx, 0.14, -1.72]} castShadow>
+          <boxGeometry args={[0.12, 0.06, 1.15]} />
+          <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.28} />
+        </mesh>
+      ))}
+      {/* 4 Solid Tires */}
+      {[
+        [-0.64, -0.68],
+        [0.64, -0.68],
+        [-0.62, 0.7],
+        [0.62, 0.7]
+      ].map(([wx, wz], i) => (
+        <mesh key={i} position={[wx, 0.28, wz]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.28, 0.28, 0.2, 14]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.88} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function SafetyConeAndBollard({ position, kind }: { position: [number, number, number]; kind: 'cone' | 'bollard' }) {
+  if (kind === 'cone') {
+    return (
+      <group position={position}>
+        <mesh position={[0, 0.04, 0]} castShadow>
+          <boxGeometry args={[0.42, 0.08, 0.42]} />
+          <meshStandardMaterial color="#f97316" roughness={0.65} />
+        </mesh>
+        <mesh position={[0, 0.36, 0]} castShadow>
+          <coneGeometry args={[0.16, 0.6, 12]} />
+          <meshStandardMaterial color="#f97316" roughness={0.55} />
+        </mesh>
+        <mesh position={[0, 0.42, 0]}>
+          <cylinderGeometry args={[0.095, 0.12, 0.12, 12]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+        </mesh>
+      </group>
+    );
+  }
   return (
     <group position={position}>
-      <mesh position={[0, 4.2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[3.2, 3.2, 8.4, 20]} />
-        <meshStandardMaterial color="#596370" metalness={0.62} roughness={0.44} />
+      <mesh position={[0, 0.48, 0]} castShadow>
+        <cylinderGeometry args={[0.11, 0.12, 0.96, 12]} />
+        <meshStandardMaterial color="#eab308" metalness={0.4} roughness={0.38} />
       </mesh>
-      <mesh position={[0, 8.4, 0]} castShadow>
-        <sphereGeometry args={[3.2, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#4b5563" metalness={0.65} roughness={0.4} />
+      <mesh position={[0, 0.88, 0]}>
+        <cylinderGeometry args={[0.115, 0.115, 0.14, 12]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+/** 3-Tier Mediterranean Carved Stone Fountain (Vineyard Centerpiece) */
+function VineyardFountain({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Upper Water Basin */}
+      <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[1.45, 1.15, 0.36, 18]} />
+        <meshStandardMaterial color="#e5d7be" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, 0.38, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.28, 18]} />
+        <meshStandardMaterial color="#38bdf8" roughness={0.14} metalness={0.15} opacity={0.86} transparent />
+      </mesh>
+      <mesh position={[0, 0.72, 0]} castShadow>
+        <cylinderGeometry args={[0.32, 0.42, 0.95, 14]} />
+        <meshStandardMaterial color="#dccbb0" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 1.24, 0]} castShadow>
+        <cylinderGeometry args={[0.78, 0.34, 0.24, 16]} />
+        <meshStandardMaterial color="#e5d7be" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, 1.56, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.22, 0.5, 12]} />
+        <meshStandardMaterial color="#d2be9e" roughness={0.76} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Cypress Tree Silhouette & Terracotta Manor Wing (Vineyard Perimeter) */
+function CypressTree({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  return (
+    <group position={position} scale={[scale, scale, scale]}>
+      <mesh position={[0, 1.1, 0]} castShadow>
+        <cylinderGeometry args={[0.18, 0.26, 2.2, 8]} />
+        <meshStandardMaterial color="#5c4028" roughness={0.92} />
+      </mesh>
+      <mesh position={[0, 4.4, 0]} castShadow>
+        <coneGeometry args={[1.05, 5.6, 10]} />
+        <meshStandardMaterial color="#2a4c28" roughness={0.92} />
+      </mesh>
+      <mesh position={[0, 6.2, 0]} castShadow>
+        <coneGeometry args={[0.68, 3.0, 10]} />
+        <meshStandardMaterial color="#335b30" roughness={0.9} />
       </mesh>
     </group>
   );
@@ -323,7 +454,7 @@ function WoodBarrel({ position }: { position: [number, number, number] }) {
     <group position={position}>
       <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.38, 0.36, 1.04, 14]} />
-        <meshStandardMaterial color="#6e4a2e" roughness={0.86} />
+        <meshStandardMaterial color="#784b2a" roughness={0.82} />
       </mesh>
       {[-0.32, 0.32].map((y, idx) => (
         <mesh key={idx} position={[0, 0.52 + y, 0]}>
@@ -335,94 +466,154 @@ function WoodBarrel({ position }: { position: [number, number, number] }) {
   );
 }
 
-function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
-  const cliffMaps = getPbrMaps('cliffRock', '#4f4c49', 4, 2);
-  const smokestackMaps = getPbrMaps('metalCrate', '#473c36', 2, 4);
+function FuelSiloTank({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 5.2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[3.4, 3.4, 10.4, 20]} />
+        <meshStandardMaterial color="#64748b" metalness={0.55} roughness={0.44} />
+      </mesh>
+      <mesh position={[0, 10.4, 0]} castShadow>
+        <sphereGeometry args={[3.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.4} />
+      </mesh>
+    </group>
+  );
+}
 
-  if (mapId === 'ironworks') {
+function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
+  const roofMaps = getPbrMaps('metalCrate', '#333b48', 4, 2);
+
+  if (mapId === 'factory') {
     return (
       <group>
-        <InnerWallBuildingBay position={[-28, 0, -35.9]} rotationY={0} width={28} height={11.5} />
-        <InnerWallBuildingBay position={[0, 0, -35.9]} rotationY={0} width={28} height={11.5} withLantern={false} />
-        <InnerWallBuildingBay position={[28, 0, -35.9]} rotationY={0} width={28} height={11.5} />
+        {/* Warehouse Bays along North & South Brick Perimeter Walls */}
+        <FactoryWarehouseFacade position={[-28, 0, -35.8]} rotationY={0} width={28} height={12} />
+        <FactoryWarehouseFacade position={[0, 0, -35.8]} rotationY={0} width={28} height={12} />
+        <FactoryWarehouseFacade position={[28, 0, -35.8]} rotationY={0} width={28} height={12} />
+        <FactoryWarehouseFacade position={[-28, 0, 35.8]} rotationY={Math.PI} width={28} height={12} />
+        <FactoryWarehouseFacade position={[0, 0, 35.8]} rotationY={Math.PI} width={28} height={12} />
+        <FactoryWarehouseFacade position={[28, 0, 35.8]} rotationY={Math.PI} width={28} height={12} />
 
-        <InnerWallBuildingBay position={[-28, 0, 35.9]} rotationY={Math.PI} width={28} height={11.5} />
-        <InnerWallBuildingBay position={[0, 0, 35.9]} rotationY={Math.PI} width={28} height={11.5} withLantern={false} />
-        <InnerWallBuildingBay position={[28, 0, 35.9]} rotationY={Math.PI} width={28} height={11.5} />
+        {/* Painted Concrete Bay Lane Stripes & Safety Yellow Thresholds */}
+        {[-22, 0, 22].map((zOff, i) => (
+          <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, zOff]}>
+            <planeGeometry args={[76, 0.24]} />
+            <meshBasicMaterial color="#e2e8f0" transparent opacity={0.35} />
+          </mesh>
+        ))}
 
-        <InnerWallBuildingBay position={[-47.9, 0, -18]} rotationY={Math.PI / 2} width={32} height={11.5} />
-        <InnerWallBuildingBay position={[-47.9, 0, 18]} rotationY={Math.PI / 2} width={32} height={11.5} />
-        <InnerWallBuildingBay position={[47.9, 0, -18]} rotationY={-Math.PI / 2} width={32} height={11.5} />
-        <InnerWallBuildingBay position={[47.9, 0, 18]} rotationY={-Math.PI / 2} width={32} height={11.5} />
-
-        {/* Overhead Steel Gantry Trusses + Industrial Highbay Lights */}
+        {/* Overhead Sunlit Industrial Steel Trusses */}
         {[-24, 0, 24].map((x) => (
-          <group key={x} position={[x, 12.2, 0]}>
+          <group key={x} position={[x, 12.6, 0]}>
             <mesh castShadow>
               <boxGeometry args={[0.9, 0.65, 72]} />
-              <meshStandardMaterial color="#1e293b" metalness={0.78} roughness={0.34} />
+              <meshStandardMaterial color="#273244" metalness={0.72} roughness={0.36} />
             </mesh>
-            {[-20, 0, 20].map((z) => (
-              <group key={z} position={[0, -0.5, z]}>
-                <mesh>
-                  <boxGeometry args={[1.4, 0.22, 2.2]} />
-                  <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.25} />
-                </mesh>
-                <mesh position={[0, -0.13, 0]}>
-                  <boxGeometry args={[1.1, 0.06, 1.8]} />
-                  <meshBasicMaterial color={z === 0 ? '#93c5fd' : '#fde68a'} />
-                </mesh>
-              </group>
-            ))}
           </group>
         ))}
 
-        {/* Jersey Barriers near mid-ramps & spawn lanes */}
-        <JerseyBarrier position={[-28, 0, 0]} rotationY={0} />
-        <JerseyBarrier position={[28, 0, 0]} rotationY={0} />
+        {/* Decorative Red & Green Industrial Fluid Pipes running along outer walls */}
+        <mesh position={[0, 4.6, 35.4]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.24, 0.24, 72, 12]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.45} metalness={0.35} />
+        </mesh>
+        <mesh position={[0, 5.3, 35.4]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.2, 0.2, 72, 12]} />
+          <meshStandardMaterial color="#15803d" roughness={0.45} metalness={0.35} />
+        </mesh>
 
-        {/* Exterior Silos, Smokestacks & Rock Ridges */}
-        <FuelSiloTank position={[-53, 0, -28]} />
-        <FuelSiloTank position={[53, 0, 28]} />
+        {/* Forklifts, Safety Bollards & Traffic Cones */}
+        <ForkliftProp position={[-29, 0, -22]} rotationY={0.45} />
+        <ForkliftProp position={[29, 0, 22]} rotationY={-2.65} />
+        <SafetyConeAndBollard position={[-32, 0, -4.5]} kind="cone" />
+        <SafetyConeAndBollard position={[-32, 0, 4.5]} kind="cone" />
+        <SafetyConeAndBollard position={[32, 0, -4.5]} kind="cone" />
+        <SafetyConeAndBollard position={[32, 0, 4.5]} kind="cone" />
+        <SafetyConeAndBollard position={[-19, 0, -4]} kind="bollard" />
+        <SafetyConeAndBollard position={[19, 0, 4]} kind="bollard" />
+
+        {/* Exterior Silos & Smokestacks Framing Skyline */}
+        <FuelSiloTank position={[-54, 0, -26]} />
+        <FuelSiloTank position={[54, 0, 26]} />
         {[
-          [-56, -46],
-          [-48, -50],
-          [56, 46]
+          [-56, -42],
+          [-49, -46],
+          [56, 42]
         ].map(([x, z], idx) => (
           <mesh key={idx} position={[x, 16, z]} castShadow>
-            <cylinderGeometry args={[1.4, 2.1, 32, 14]} />
-            <meshStandardMaterial color="#4b423c" map={smokestackMaps?.map} normalMap={smokestackMaps?.normalMap} roughness={0.75} metalness={0.45} />
+            <cylinderGeometry args={[1.35, 2.05, 32, 14]} />
+            <meshStandardMaterial color="#4b5563" roughness={0.68} metalness={0.48} />
           </mesh>
         ))}
-        <mesh position={[-55, 8, 0]}>
-          <boxGeometry args={[10, 18, 86]} />
-          <meshStandardMaterial color="#4b4846" map={cliffMaps?.map} normalMap={cliffMaps?.normalMap} roughness={0.95} />
-        </mesh>
-        <mesh position={[55, 8, 0]}>
-          <boxGeometry args={[10, 18, 86]} />
-          <meshStandardMaterial color="#4b4846" map={cliffMaps?.map} normalMap={cliffMaps?.normalMap} roughness={0.95} />
-        </mesh>
-
-        <WoodBarrel position={[-33.5, 0, -14.8]} />
-        <WoodBarrel position={[-12, 0, -14]} />
-        <WoodBarrel position={[12, 0, 14]} />
       </group>
     );
   }
 
+  // Vineyard: Mediterranean Villa Porticos, Slate Roofs, Fountain, Cypress Skyline & Oak Barrels
   return (
     <group>
-      <InnerWallBuildingBay position={[-10, 0, -17.9]} rotationY={0} width={20} height={8.5} />
-      <InnerWallBuildingBay position={[10, 0, -17.9]} rotationY={0} width={20} height={8.5} withLantern={false} />
-      <InnerWallBuildingBay position={[-10, 0, 17.9]} rotationY={Math.PI} width={20} height={8.5} withLantern={false} />
-      <InnerWallBuildingBay position={[10, 0, 17.9]} rotationY={Math.PI} width={20} height={8.5} />
-      <InnerWallBuildingBay position={[-21.9, 0, 0]} rotationY={Math.PI / 2} width={32} height={8.5} />
-      <InnerWallBuildingBay position={[21.9, 0, 0]} rotationY={-Math.PI / 2} width={32} height={8.5} />
+      {/* Surrounding Slate Pitched Manor Roof Overhangs + Copper Dormer Accent */}
+      <mesh position={[0, 9.2, -22]} rotation={[0.42, 0, 0]} castShadow>
+        <boxGeometry args={[52, 0.45, 5.6]} />
+        <meshStandardMaterial color="#2f3744" map={roofMaps?.map} roughness={0.62} />
+      </mesh>
+      <mesh position={[0, 9.2, 22]} rotation={[-0.42, 0, 0]} castShadow>
+        <boxGeometry args={[52, 0.45, 5.6]} />
+        <meshStandardMaterial color="#2f3744" map={roofMaps?.map} roughness={0.62} />
+      </mesh>
+      <mesh position={[-26, 9.2, 0]} rotation={[0, 0, -0.42]} castShadow>
+        <boxGeometry args={[5.6, 0.45, 44]} />
+        <meshStandardMaterial color="#2f3744" map={roofMaps?.map} roughness={0.62} />
+      </mesh>
+      <mesh position={[26, 9.2, 0]} rotation={[0, 0, 0.42]} castShadow>
+        <boxGeometry args={[5.6, 0.45, 44]} />
+        <meshStandardMaterial color="#2f3744" map={roofMaps?.map} roughness={0.62} />
+      </mesh>
+      {/* Copper Cupola Dormer over North Villa */}
+      <mesh position={[0, 10.6, -22.5]} castShadow>
+        <cylinderGeometry args={[0.9, 1.35, 1.5, 6]} />
+        <meshStandardMaterial color="#4f9b86" roughness={0.42} metalness={0.45} />
+      </mesh>
 
-      <JerseyBarrier position={[-12, 0, 0]} rotationY={0} />
-      <JerseyBarrier position={[12, 0, 0]} rotationY={0} />
-      <WoodBarrel position={[-8.5, 0, -9.5]} />
-      <WoodBarrel position={[8.5, 0, 9.5]} />
+      {/* Recessed Arch Pilasters along Villa Walls */}
+      {[-15, -5, 5, 15].map((wx, i) => (
+        <group key={i}>
+          <mesh position={[wx, 4, -19.8]} castShadow receiveShadow>
+            <boxGeometry args={[0.85, 8, 0.45]} />
+            <meshStandardMaterial color="#e5d5bc" roughness={0.8} />
+          </mesh>
+          <mesh position={[wx, 4, 19.8]} castShadow receiveShadow>
+            <boxGeometry args={[0.85, 8, 0.45]} />
+            <meshStandardMaterial color="#e5d5bc" roughness={0.8} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Central Carved Stone Fountain */}
+      <VineyardFountain position={[0, 4.8, 0]} />
+
+      {/* Courtyard Oak Wine Barrels tucked flush beside Porticos */}
+      <WoodBarrel position={[-13.4, 0, -9.2]} />
+      <WoodBarrel position={[-13.4, 0, 9.2]} />
+      <WoodBarrel position={[13.4, 0, -9.2]} />
+      <WoodBarrel position={[13.4, 0, 9.2]} />
+      <WoodBarrel position={[-4.9, 0, -10.8]} />
+      <WoodBarrel position={[4.9, 0, 10.8]} />
+
+      {/* Outer Cypress Trees & Rolling Vineyard Horizon Hills */}
+      {[
+        [-28, -24, 1.1],
+        [-20, -28, 1.3],
+        [18, -28, 1.2],
+        [28, -24, 1.05],
+        [-28, 24, 1.15],
+        [28, 24, 1.25],
+        [0, 30, 1.35],
+        [0, -30, 1.3]
+      ].map(([x, z, sc], i) => (
+        <CypressTree key={i} position={[x, 0, z]} scale={sc} />
+      ))}
     </group>
   );
 }
@@ -431,7 +622,7 @@ function AmbientParticles({ mapId }: { mapId: MapId }) {
   const ref = useRef<THREE.Points>(null);
   const tex = useMemo(() => getSoftParticleTexture(), []);
   const positions = useMemo(() => {
-    const count = 260;
+    const count = 200;
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       arr[i * 3] = (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) * 40 - 40;
@@ -443,8 +634,8 @@ function AmbientParticles({ mapId }: { mapId: MapId }) {
 
   useFrame((state, delta) => {
     if (!ref.current) return;
-    ref.current.rotation.y += delta * 0.015;
-    ref.current.position.y = -((state.clock.elapsedTime * 0.65) % 4);
+    ref.current.rotation.y += delta * 0.012;
+    ref.current.position.y = -((state.clock.elapsedTime * 0.4) % 4);
   });
 
   return (
@@ -453,12 +644,12 @@ function AmbientParticles({ mapId }: { mapId: MapId }) {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
-        color={mapId === 'ironworks' ? '#f8fafc' : '#fde68a'}
+        color={mapId === 'factory' ? '#e0f2fe' : '#fef3c7'}
         map={tex ?? undefined}
         alphaTest={0.05}
-        size={0.14}
+        size={0.12}
         transparent
-        opacity={0.7}
+        opacity={0.55}
         depthWrite={false}
         sizeAttenuation
       />
@@ -475,30 +666,27 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
     skyMat.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
-  const floorMaps = getPbrMaps(
-    map.floorMaterial === 'sandstone' ? 'sandstone' : 'asphalt',
-    map.floorMaterial === 'sandstone' ? '#b89872' : '#7b8594',
-    18,
-    18
-  );
+  const floorKind: TextureKind = map.floorMaterial === 'limestone' ? 'limestone' : 'concrete';
+  const floorHex = map.floorMaterial === 'limestone' ? '#cbb494' : '#8b95a3';
+  const floorMaps = getPbrMaps(floorKind, floorHex, 20, 20);
 
-  const fogColor = mapId === 'ironworks' ? '#2c3646' : '#5c4b3c';
-  const fogDensity = mapId === 'ironworks' ? 0.0072 : 0.009;
+  const fogColor = mapId === 'factory' ? '#c8daf0' : '#f0dfb4';
+  const fogDensity = mapId === 'factory' ? 0.0038 : 0.0052;
 
   return (
     <group>
-      <SceneEnvironment intensity={mapId === 'ironworks' ? 0.72 : 0.88} />
+      <SceneEnvironment intensity={mapId === 'factory' ? 0.92 : 1.05} />
       <fogExp2 attach="fog" args={[fogColor, fogDensity]} />
 
       <mesh material={skyMat}>
         <sphereGeometry args={[280, 32, 20]} />
       </mesh>
 
-      <hemisphereLight args={[map.skyBottom, '#262d38', 0.95]} />
+      <hemisphereLight args={[map.skyBottom, '#3b4252', 1.15]} />
       <directionalLight
-        position={[38, 56, 28]}
-        intensity={2.15}
-        color={mapId === 'outpost' ? '#fff0d0' : '#e0f2fe'}
+        position={[42, 62, 30]}
+        intensity={2.4}
+        color={mapId === 'vineyard' ? '#fff3d4' : '#ffffff'}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -509,19 +697,19 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
         shadow-camera-bottom={-58}
       />
       <directionalLight
-        position={[-32, 24, -36]}
-        intensity={0.55}
-        color={mapId === 'outpost' ? '#93c5fd' : '#f59e0b'}
+        position={[-34, 28, -36]}
+        intensity={0.75}
+        color={mapId === 'vineyard' ? '#bfdbfe' : '#e0f2fe'}
       />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[map.size.width + 16, map.size.depth + 16]} />
+        <planeGeometry args={[map.size.width + 24, map.size.depth + 24]} />
         <meshStandardMaterial
-          color={map.floorMaterial === 'sandstone' ? '#b89872' : '#808a98'}
+          color={floorHex}
           map={floorMaps?.map}
           normalMap={floorMaps?.normalMap}
           roughness={0.86}
-          metalness={0.05}
+          metalness={0.04}
         />
       </mesh>
 

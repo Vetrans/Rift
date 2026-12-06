@@ -175,7 +175,7 @@ describe('fix-pass server security, occlusion, concurrency, and validation', () 
   it('blocks grenade splash through walls, enforces speedhack & aim checks, and protects public rooms from hijacking', async () => {
     const room = new MatchRoom({
       id: 'pub1',
-      mapId: 'outpost',
+      mapId: 'vineyard',
       mode: 'tdm',
       isRanked: true,
       isPublic: true,
@@ -192,14 +192,11 @@ describe('fix-pass server security, occlusion, concurrency, and validation', () 
     const p1 = room.getPlayer('u1')!;
     const p2 = room.getPlayer('u2')!;
 
-    // Place p2 on north side of solid op_center_deck (z=-6), grenade on south side (z=6)
-    p2.pos = { x: 0, y: 0, z: -5.0 };
-    p1.pos = { x: 0, y: 0, z: 5.0 };
-    // Simulate grenade exploding right at z=4.5 (wall blocks LOS to p2 at z=-5, and distance > 6.5 anyway; test closer across thin wall op_arch_w1 x:-15..-13)
-    p2.pos = { x: -16.0, y: 0, z: -5.0 };
+    // Place p2 behind vy_arch_w1 (x:-16..-14, z:-9..-2)
+    p2.pos = { x: -17.0, y: 0, z: -5.0 };
     p1.pos = { x: -12.0, y: 0, z: -5.0 };
     p1.yaw = Math.PI / 2; // facing -X toward wall
-    // Force a grenade directly at x=-12.2, y=0.5, z=-5.0 (only 3.8m from p2 through op_arch_w1!)
+    // Force a grenade directly at x=-12.2, y=0.5, z=-5.0 (only 4.8m from p2 through vy_arch_w1!)
     room.injectTestGrenade({
       id: 99,
       ownerId: 'u1',
@@ -210,7 +207,7 @@ describe('fix-pass server security, occlusion, concurrency, and validation', () 
       fuseRemaining: 0.01
     });
     room.stepTick(1 / 60);
-    // Wall op_arch_w1 (-15..-13) blocks explosion -> p2 takes 0 damage!
+    // Wall vy_arch_w1 (-16..-14) blocks explosion -> p2 takes 0 damage!
     expect(room.getPlayer('u2')!.hp).toBe(100);
 
     // Speedhack check: sending 50 C2S_INPUT packets in same ms must cap movement step budget

@@ -1,6 +1,6 @@
 export type WeaponId = 'ar' | 'smg' | 'sniper' | 'shotgun';
 export type ActiveSlot = 0 | 1 | 2; // 0 = Primary Gun, 1 = Knife, 2 = Frag Grenade
-export type MapId = 'ironworks' | 'outpost';
+export type MapId = 'factory' | 'vineyard';
 export type GameMode = 'ffa' | 'tdm';
 export type TeamId = 0 | 1; // 0 = Alpha (Blue / FFA), 1 = Bravo (Red)
 
@@ -20,7 +20,7 @@ export interface AABBCollider {
   max: Vec3;
   /** For ramps: axis the slope climbs along ('+x' | '-x' | '+z' | '-z') */
   rampDir?: '+x' | '-x' | '+z' | '-z';
-  material: 'concrete' | 'metal' | 'crate' | 'sandstone' | 'wood';
+  material: 'concrete' | 'metal' | 'crate' | 'sandstone' | 'wood' | 'brick' | 'hedge' | 'limestone' | 'tarp' | 'terracotta';
   color?: string;
 }
 
@@ -38,7 +38,7 @@ export interface MapDef {
   maxPlayers: number;
   skyTop: string;
   skyBottom: string;
-  floorMaterial: 'concrete' | 'sandstone';
+  floorMaterial: 'concrete' | 'sandstone' | 'limestone';
   colliders: AABBCollider[];
   spawns: {
     alpha: SpawnPoint[];

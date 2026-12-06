@@ -37,7 +37,7 @@ export function FriendsDrawer({ open, party, onClose }: FriendsDrawerProps) {
     <div className="fixed inset-y-0 left-0 z-50 flex w-80 flex-col border-r border-white/10 bg-[#070a12]/95 p-5 shadow-2xl backdrop-blur-xl">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-base font-black text-white">Friends &amp; Party</h3>
-        <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+        <button aria-label="Close" onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
           <X className="h-5 w-5" />
         </button>
       </div>

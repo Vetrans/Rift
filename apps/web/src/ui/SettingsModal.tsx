@@ -153,7 +153,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         <div className="flex flex-1 flex-col">
           <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
             <h3 className="text-sm font-black uppercase tracking-widest text-white">{tab}</h3>
-            <button onClick={handleClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+            <button aria-label="Close" onClick={handleClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
               <X className="h-5 w-5" />
             </button>
           </div>

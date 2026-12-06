@@ -44,7 +44,7 @@ export function AccountModal({ user, onClose, onUserUpdated, onDeleted }: Accoun
       <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#080b14]/95 p-6 shadow-2xl ring-1 ring-white/5">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-black text-white">Stats for {user.username ?? user.email}</h3>
-          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+          <button aria-label="Close" onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
             <X className="h-5 w-5" />
           </button>
         </div>

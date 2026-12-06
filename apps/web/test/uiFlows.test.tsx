@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@rift/shared';
+import { netClient } from '../src/game/netClient.js';
 import { AuthGate } from '../src/ui/AuthGate.js';
 import { LobbyLayout } from '../src/ui/LobbyLayout.js';
 import { MatchHud } from '../src/ui/MatchHud.js';
@@ -15,7 +16,7 @@ const MOCK_USER: PublicUserDTO = {
   id: 'u1',
   email: 'rishi@gmail.com',
   username: 'Rishi00100',
-  clanTag: 'BLK',
+  clanTag: 'RFT',
   avatarUrl: null,
   coins: 500,
   stats: { gamesPlayed: 10, wins: 5, kills: 80, deaths: 40, headshots: 25 },
@@ -24,8 +25,9 @@ const MOCK_USER: PublicUserDTO = {
   createdAt: new Date().toISOString()
 };
 
-describe('RIFT UI flows', () => {
+describe('RIFT full UI flows & interactive button tests', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     cleanup();
   });
 
@@ -36,85 +38,68 @@ describe('RIFT UI flows', () => {
     expect(screen.queryByText(/play as guest/i)).toBeNull();
   });
 
-  it('renders streamlined RIFT lobby without shop, locker, leaderboard, coins, challenges, or party chat', () => {
+  it('displays last-used character loadout without lobby weapon switcher buttons and tests all lobby header/dock buttons', () => {
+    const sendSpy = vi.spyOn(netClient, 'sendJson').mockImplementation(() => {});
+    const onSignOut = vi.fn();
+
     render(
       <LobbyLayout
         user={MOCK_USER}
         onlineCount={12}
         privateRoom={null}
         party={{ code: 'PRT1', leaderId: 'u1', locked: false, memberIds: ['u1'] }}
-        onSignOut={() => {}}
+        lastWeapon="sniper"
+        onSignOut={onSignOut}
         onUserUpdated={() => {}}
         onJoinMatch={() => {}}
       />
     );
 
-    expect(screen.getByRole('button', { name: 'Host Match' })).toBeTruthy();
-    expect(screen.getByPlaceholderText('ROOM CODE')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'KNIFE' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'FRAG' })).toBeTruthy();
-
-    expect(screen.queryByText('SHOP')).toBeNull();
-    expect(screen.queryByText('LOCKER')).toBeNull();
-    expect(screen.queryByText('LEADERBOARD')).toBeNull();
-    expect(screen.queryByText('DAILY')).toBeNull();
-    expect(screen.queryByText('WEEKLY')).toBeNull();
-    expect(screen.queryByText('500')).toBeNull();
-    expect(screen.queryByPlaceholderText(/Type message/i)).toBeNull();
-    expect(screen.queryByText(/2 Maps/i)).toBeNull();
-  });
-
-  it('renders Spawn/Respawn Class Selector with all 4 guns plus Combat Knife and 2 Frag Nades', () => {
-    const onSelect = vi.fn();
-    render(
-      <MatchHud
-        room={{
-          id: 'r1',
-          code: 'ABC123',
-          mapId: 'ironworks',
-          mode: 'tdm',
-          isRanked: true,
-          isPublic: true,
-          hostUserId: 'u1',
-          started: true,
-          ended: false,
-          matchRemainingSec: 300,
-          teamScores: [12, 8],
-          modifiers: DEFAULT_MATCH_MODIFIERS,
-          players: []
-        }}
-        hud={{
-          hp: 100,
-          maxHp: 100,
-          ammo: 30,
-          maxAmmo: 30,
-          nadesLeft: 2,
-          weaponId: 'ar',
-          activeSlot: 0,
-          alive: false,
-          sliding: false,
-          ads: false
-        }}
-        killfeed={[]}
-        paused={false}
-        onResume={() => {}}
-        onLeave={() => {}}
-        onOpenSettings={() => {}}
-        onSelectClass={onSelect}
-      />
-    );
-
-    expect(screen.getAllByText('Assault Rifle').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('SMG')).toBeTruthy();
+    // No weapon/tool showcase bar in Lobby!
+    expect(screen.queryByRole('button', { name: 'AR' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'SMG' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'SNIPER' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'SHOTGUN' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'KNIFE' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'FRAG' })).toBeNull();
     expect(screen.getByText('Sniper Rifle')).toBeTruthy();
-    expect(screen.getByText('Shotgun')).toBeTruthy();
-    expect(screen.getByText(/Combat Knife \+ 2 Frag Nades/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Sniper Rifle'));
-    expect(onSelect).toHaveBeenCalledWith('sniper');
+    // Test Squad, Settings, Account, Sign Out, Join Code, and Host Match buttons
+    fireEvent.click(screen.getByRole('button', { name: /Squad/i }));
+    expect(screen.getByText(/Friends & Party/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'GENERAL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CONTROLS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'KEYBINDS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AUDIO' }));
+    fireEvent.click(screen.getByRole('button', { name: 'VIDEO' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CROSSHAIR' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CONTROLLER' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Rishi00100/i }));
+    expect(screen.getByText(/Stats for Rishi00100/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    const codeInput = screen.getByPlaceholderText('ROOM CODE');
+    fireEvent.change(codeInput, { target: { value: ' abc99 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'join_lobby', code: 'ABC99' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Host Match' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'create_private', mapId: 'factory', mode: 'tdm' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Match Briefing lobby with Ironworks & Outpost, FFA & TDM, and Match Rules modifiers', () => {
+  it('exercises every Briefing Room button including Factory, Vineyard, FFA, TDM, Modifiers, Start, and Leave', () => {
+    const sendSpy = vi.spyOn(netClient, 'sendJson').mockImplementation(() => {});
+    const onLeaveRoom = vi.fn();
+
     render(
       <LobbyLayout
         user={MOCK_USER}
@@ -122,8 +107,8 @@ describe('RIFT UI flows', () => {
         privateRoom={{
           id: 'r2',
           code: 'PRIV99',
-          mapId: 'outpost',
-          mode: 'ffa',
+          mapId: 'factory',
+          mode: 'tdm',
           isRanked: false,
           isPublic: false,
           hostUserId: 'u1',
@@ -137,7 +122,7 @@ describe('RIFT UI flows', () => {
               userId: 'u1',
               idHash: 1,
               username: 'Rishi00100',
-              clanTag: 'BLK',
+              clanTag: 'RFT',
               team: 0,
               spectating: false,
               ready: false,
@@ -152,17 +137,154 @@ describe('RIFT UI flows', () => {
         onSignOut={() => {}}
         onUserUpdated={() => {}}
         onJoinMatch={() => {}}
+        onLeaveRoom={onLeaveRoom}
       />
     );
 
-    expect(screen.getByRole('button', { name: 'Ironworks' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Outpost' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'FFA' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'TDM' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vineyard' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'lobby_update', mapId: 'vineyard' });
+    fireEvent.click(screen.getByRole('button', { name: 'Factory' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'lobby_update', mapId: 'factory' });
 
-    fireEvent.click(screen.getByText('Match Rules & Modifiers'));
+    fireEvent.click(screen.getByRole('button', { name: 'FFA' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'lobby_update', mode: 'ffa' });
+    fireEvent.click(screen.getByRole('button', { name: 'TDM' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'lobby_update', mode: 'tdm' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch Teams' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'switch_team' });
+    fireEvent.click(screen.getByRole('button', { name: 'Spectate' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'toggle_spectate' });
+
+    // Match Rules & Modifiers modal Save & Reset
+    fireEvent.click(screen.getByRole('button', { name: 'Match Rules & Modifiers' }));
     expect(screen.getByText('MATCH RULES')).toBeTruthy();
-    expect(screen.getByText('Slide Delay')).toBeTruthy();
-    expect(screen.getByText('Infinite Ammo')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'lobby_update', modifiers: DEFAULT_MATCH_MODIFIERS });
+
+    fireEvent.click(screen.getByRole('button', { name: 'START MATCH' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'start_match' });
+
+    // Crucial bug fix verification: Leave button triggers WS leave_room + local onLeaveRoom!
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(sendSpy).toHaveBeenCalledWith({ type: 'leave_room' });
+    expect(onLeaveRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders MatchHud spawn selector, slide speed lines, incoming nade warnings, scoreboard, and pause menu buttons', () => {
+    const onSelect = vi.fn();
+    const onResume = vi.fn();
+    const onOpenSettings = vi.fn();
+    const onLeave = vi.fn();
+
+    const baseRoom = {
+      id: 'r1',
+      code: 'ABC123',
+      mapId: 'factory' as const,
+      mode: 'tdm' as const,
+      isRanked: false,
+      isPublic: false,
+      hostUserId: 'u1',
+      started: true,
+      ended: false,
+      matchRemainingSec: 280,
+      teamScores: [7, 5] as [number, number],
+      modifiers: DEFAULT_MATCH_MODIFIERS,
+      players: [
+        {
+          userId: 'u1',
+          idHash: 1,
+          username: 'Rishi00100',
+          clanTag: 'RFT',
+          team: 0 as const,
+          spectating: false,
+          ready: true,
+          kills: 4,
+          deaths: 1,
+          score: 400,
+          equippedSkins: MOCK_USER.equippedSkins
+        }
+      ]
+    };
+
+    const { rerender } = render(
+      <MatchHud
+        room={baseRoom}
+        hud={{ hp: 100, maxHp: 100, ammo: 30, maxAmmo: 30, nadesLeft: 2, weaponId: 'ar', activeSlot: 0, alive: false, sliding: false, ads: false }}
+        killfeed={[]}
+        paused={false}
+        onResume={onResume}
+        onLeave={onLeave}
+        onOpenSettings={onOpenSettings}
+        onSelectClass={onSelect}
+      />
+    );
+
+    fireEvent.click(screen.getAllByText('Assault Rifle').at(-1)!);
+    fireEvent.click(screen.getByText('SMG'));
+    fireEvent.click(screen.getByText('Sniper Rifle'));
+    fireEvent.click(screen.getByText('Shotgun'));
+    expect(onSelect).toHaveBeenNthCalledWith(1, 'ar');
+    expect(onSelect).toHaveBeenNthCalledWith(2, 'smg');
+    expect(onSelect).toHaveBeenNthCalledWith(3, 'sniper');
+    expect(onSelect).toHaveBeenNthCalledWith(4, 'shotgun');
+
+    // Active gameplay with slide speed lines + incoming frag nade warning
+    rerender(
+      <MatchHud
+        room={baseRoom}
+        hud={{
+          hp: 82,
+          maxHp: 100,
+          ammo: 18,
+          maxAmmo: 30,
+          nadesLeft: 1,
+          weaponId: 'sniper',
+          activeSlot: 0,
+          alive: true,
+          sliding: true,
+          ads: false,
+          nearbyNades: [{ id: 9, distance: 4.2, angleRad: 0.5 }]
+        }}
+        killfeed={[]}
+        paused={false}
+        onResume={onResume}
+        onLeave={onLeave}
+        onOpenSettings={onOpenSettings}
+        onSelectClass={onSelect}
+      />
+    );
+
+    expect(screen.getByTestId('slide-speed-lines')).toBeTruthy();
+    expect(screen.getByTestId('nade-danger-vignette')).toBeTruthy();
+    expect(screen.getByTestId('nade-warning-indicator')).toBeTruthy();
+    expect(screen.getByText('FRAG 4m')).toBeTruthy();
+
+    // Tab opens & closes scoreboard
+    fireEvent.keyDown(window, { code: 'Tab' });
+    expect(screen.getByText('Scoreboard')).toBeTruthy();
+    fireEvent.keyUp(window, { code: 'Tab' });
+    expect(screen.queryByText('Scoreboard')).toBeNull();
+
+    // Pause menu buttons
+    rerender(
+      <MatchHud
+        room={baseRoom}
+        hud={{ hp: 82, maxHp: 100, ammo: 18, maxAmmo: 30, nadesLeft: 1, weaponId: 'sniper', activeSlot: 0, alive: true, sliding: false, ads: false }}
+        killfeed={[]}
+        paused={true}
+        onResume={onResume}
+        onLeave={onLeave}
+        onOpenSettings={onOpenSettings}
+        onSelectClass={onSelect}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Match' }));
+    expect(onResume).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onLeave).toHaveBeenCalledTimes(1);
   });
 });

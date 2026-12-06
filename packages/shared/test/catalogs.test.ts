@@ -25,23 +25,23 @@ describe('shared catalogs and schemas', () => {
     expect(FRAG_SPEC).toMatchObject({ initialCount: 2, fuseSec: 2.5, maxDamage: 110, radius: 6.5, selfDamageCap: 0.5 });
   });
 
-  it('defines 1 big map (ironworks) and 1 small map (outpost) with fixed logical spawn pads', () => {
+  it('defines Factory (big) and Vineyard (compact courtyard) with fixed logical spawn pads', () => {
     const mapIds = Object.keys(MAPS) as MapId[];
-    expect(mapIds).toEqual(['ironworks', 'outpost']);
+    expect(mapIds).toEqual(['factory', 'vineyard']);
 
-    expect(MAPS.ironworks.size).toEqual({ width: 96, depth: 72 });
-    expect(MAPS.ironworks.maxPlayers).toBe(10);
-    expect(MAPS.ironworks.spawns.alpha.length).toBeGreaterThanOrEqual(6);
-    expect(MAPS.ironworks.spawns.bravo.length).toBeGreaterThanOrEqual(6);
-    expect(MAPS.ironworks.spawns.ffa.length).toBeGreaterThanOrEqual(12);
-    expect(MAPS.ironworks.colliders.length).toBeGreaterThan(10);
+    expect(MAPS.factory.size).toEqual({ width: 96, depth: 72 });
+    expect(MAPS.factory.maxPlayers).toBe(10);
+    expect(MAPS.factory.spawns.alpha.length).toBeGreaterThanOrEqual(6);
+    expect(MAPS.factory.spawns.bravo.length).toBeGreaterThanOrEqual(6);
+    expect(MAPS.factory.spawns.ffa.length).toBeGreaterThanOrEqual(12);
+    expect(MAPS.factory.colliders.length).toBeGreaterThan(10);
 
-    expect(MAPS.outpost.size).toEqual({ width: 44, depth: 36 });
-    expect(MAPS.outpost.maxPlayers).toBe(6);
-    expect(MAPS.outpost.spawns.alpha.length).toBeGreaterThanOrEqual(4);
-    expect(MAPS.outpost.spawns.bravo.length).toBeGreaterThanOrEqual(4);
-    expect(MAPS.outpost.spawns.ffa.length).toBeGreaterThanOrEqual(8);
-    expect(MAPS.outpost.colliders.length).toBeGreaterThan(6);
+    expect(MAPS.vineyard.size).toEqual({ width: 48, depth: 40 });
+    expect(MAPS.vineyard.maxPlayers).toBe(6);
+    expect(MAPS.vineyard.spawns.alpha.length).toBeGreaterThanOrEqual(4);
+    expect(MAPS.vineyard.spawns.bravo.length).toBeGreaterThanOrEqual(4);
+    expect(MAPS.vineyard.spawns.ffa.length).toBeGreaterThanOrEqual(8);
+    expect(MAPS.vineyard.colliders.length).toBeGreaterThan(6);
   });
 
   it('has valid prize wheel odds summing to 100 and validates 6-item trade-ups', () => {

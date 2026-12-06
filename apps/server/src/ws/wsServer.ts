@@ -8,12 +8,12 @@ import { UserModel } from '../models/User.js';
 import type { AuthService } from '../services/authService.js';
 
 const QueuePublicSchema = z.object({
-  vetoMaps: z.array(z.enum(['ironworks', 'outpost'])).optional(),
+  vetoMaps: z.array(z.enum(['factory', 'vineyard'])).optional(),
   vetoModes: z.array(z.enum(['ffa', 'tdm'])).optional()
 });
 
 const CreatePrivateSchema = z.object({
-  mapId: z.enum(['ironworks', 'outpost']).default('ironworks'),
+  mapId: z.enum(['factory', 'vineyard']).default('factory'),
   mode: z.enum(['ffa', 'tdm']).default('tdm')
 });
 
@@ -231,6 +231,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
       }
       case 'leave_room': {
         const prev = roomManager.leaveCurrentRoom(client.userId);
+        sendJson(client.ws, { type: 'left_room' });
         if (prev) broadcastRoomLobby(prev);
         break;
       }

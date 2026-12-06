@@ -123,11 +123,11 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   return (
     <>
-      <SceneEnvironment intensity={1.0} />
-      <ambientLight intensity={0.65} />
-      <directionalLight position={[2.5, 4.5, 4.5]} intensity={1.95} color="#fff7ed" castShadow />
-      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.35} color="#22d3ee" />
-      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.15} color="#a855f7" />
+      <SceneEnvironment intensity={1.15} />
+      <ambientLight intensity={0.78} />
+      <directionalLight position={[2.8, 4.8, 4.6]} intensity={2.15} color="#fff7ed" castShadow />
+      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.45} color="#22d3ee" />
+      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.2} color="#a855f7" />
 
       <group ref={groupRef} position={[0, 0, 0]}>
         <mesh position={[0, -0.035, 0]} receiveShadow>

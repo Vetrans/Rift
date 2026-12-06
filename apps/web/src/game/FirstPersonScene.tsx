@@ -1,5 +1,6 @@
 import {
   DEFAULT_MATCH_MODIFIERS,
+  MAPS,
   WEAPONS,
   getPlayerEyeHeight,
   stepPlayerPhysics,
@@ -14,18 +15,19 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { MAPS } from '@rift/shared';
 import { soundEngine } from '../lib/audio.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
+import type { MatchHudState, NearbyNadeIndicator } from '../ui/MatchHud.js';
 import { MapRenderer } from './maps/MapRenderer.js';
 import { PredictionBuffer, netClient, type LobbyRoomSummary } from './netClient.js';
-import { PlayerRig } from './PlayerRig.js';
+import { PlayerRig, type RemoteInterpTarget } from './PlayerRig.js';
 import { FirstPersonArms, WeaponMesh } from './weapons/WeaponModels.js';
 
 interface TracerLine {
   id: number;
   from: Vec3;
   to: Vec3;
+  createdAt: number;
   expiresAt: number;
 }
 
@@ -40,7 +42,304 @@ interface ShellCasing {
 interface BulletImpact {
   id: number;
   pos: Vec3;
+  createdAt: number;
   expiresAt: number;
+}
+
+interface ExplosionEventFx {
+  id: number;
+  pos: Vec3;
+  createdAt: number;
+  expiresAt: number;
+}
+
+interface RemoteRosterEntry {
+  idHash: number;
+  team: number;
+  weaponId: WeaponId;
+  activeSlot: ActiveSlot;
+}
+
+export function computeNearbyNadeIndicators(
+  playerPos: Vec3,
+  yaw: number,
+  grenades: Array<{ id: number; pos: Vec3 }>,
+  maxRadius = 14
+): NearbyNadeIndicator[] {
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  const out: NearbyNadeIndicator[] = [];
+
+  for (const g of grenades) {
+    const dx = g.pos.x - playerPos.x;
+    const dy = g.pos.y - playerPos.y;
+    const dz = g.pos.z - playerPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist <= maxRadius) {
+      const localFwd = dx * fwdX + dz * fwdZ;
+      const localRight = dx * rightX + dz * rightZ;
+      const angleRad = Math.atan2(localRight, localFwd);
+      out.push({ id: g.id, distance: dist, angleRad });
+    }
+  }
+  return out;
+}
+
+function RemotePlayerInterp({
+  entry,
+  targetsMapRef,
+  skinId,
+  username
+}: {
+  entry: RemoteRosterEntry;
+  targetsMapRef: React.MutableRefObject<Map<number, RemoteInterpTarget>>;
+  skinId: string;
+  username?: string;
+}) {
+  const targetRef = useRef<RemoteInterpTarget | undefined>(targetsMapRef.current.get(entry.idHash));
+  useFrame(() => {
+    targetRef.current = targetsMapRef.current.get(entry.idHash);
+  });
+  const init = targetsMapRef.current.get(entry.idHash);
+  return (
+    <PlayerRig
+      position={[init?.x ?? 0, init?.y ?? 0, init?.z ?? 0]}
+      yaw={init?.yaw ?? 0}
+      pitch={init?.pitch ?? 0}
+      vx={init?.vx ?? 0}
+      vz={init?.vz ?? 0}
+      crouching={init?.crouching ?? false}
+      sliding={init?.sliding ?? false}
+      team={entry.team}
+      weaponId={entry.weaponId}
+      activeSlot={entry.activeSlot}
+      skinId={skinId}
+      username={username}
+      interpTargetRef={targetRef}
+    />
+  );
+}
+
+/** Sculpted M67 Frag Grenade w/ spinning fragmentation shell & pulsing red fuse beacon */
+function SculptedFragGrenade({
+  id,
+  targetsRef,
+  initialPos
+}: {
+  id: number;
+  targetsRef: React.MutableRefObject<Map<number, Vec3>>;
+  initialPos: Vec3;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const beaconMatRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame((state, delta) => {
+    const dt = Math.min(0.05, delta);
+    const target = targetsRef.current.get(id);
+    if (groupRef.current) {
+      if (target) {
+        const a = 1 - Math.exp(-24 * dt);
+        groupRef.current.position.x += (target.x - groupRef.current.position.x) * a;
+        groupRef.current.position.y += (target.y - groupRef.current.position.y) * a;
+        groupRef.current.position.z += (target.z - groupRef.current.position.z) * a;
+      }
+      groupRef.current.rotation.x += dt * 7;
+      groupRef.current.rotation.z += dt * 5;
+    }
+    if (beaconMatRef.current) {
+      const blink = Math.sin(state.clock.elapsedTime * 22) * 0.5 + 0.5;
+      beaconMatRef.current.emissiveIntensity = 1.1 + blink * 2.2;
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={[initialPos.x, initialPos.y, initialPos.z]}>
+      <mesh castShadow>
+        <sphereGeometry args={[0.14, 14, 14]} />
+        <meshStandardMaterial color="#3f4d36" roughness={0.62} metalness={0.22} />
+      </mesh>
+      <mesh position={[0, 0.14, 0]}>
+        <cylinderGeometry args={[0.045, 0.055, 0.07, 10]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.85} roughness={0.3} />
+      </mesh>
+      <mesh position={[0.06, 0.12, 0]} rotation={[0, 0, -0.35]}>
+        <boxGeometry args={[0.025, 0.12, 0.04]} />
+        <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.25} />
+      </mesh>
+      {/* Pulsing Red Fuse Warning Beacon */}
+      <mesh position={[0, 0.21, 0]}>
+        <sphereGeometry args={[0.055, 10, 10]} />
+        <meshStandardMaterial ref={beaconMatRef} color="#ef4444" emissive="#ff2a2a" emissiveIntensity={2.4} />
+      </mesh>
+      <pointLight color="#ef4444" intensity={2.4} distance={5} decay={2} />
+    </group>
+  );
+}
+
+/** Multi-layer 3D Frag Blast: fireball + shockwave ring + flying spark debris + rising smoke + flash */
+function ExplosionEffect({ evt }: { evt: ExplosionEventFx }) {
+  const coreRef = useRef<THREE.Mesh>(null);
+  const coreMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const ringMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
+  const sparksRef = useRef<THREE.Group>(null);
+  const smokeRef = useRef<THREE.Group>(null);
+
+  const sparkDirs = useMemo(
+    () =>
+      Array.from({ length: 14 }, (_, i) => {
+        const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.25;
+        const up = 0.45 + ((i * 37) % 10) * 0.07;
+        return new THREE.Vector3(Math.cos(a), up, Math.sin(a)).normalize();
+      }),
+    []
+  );
+  const smokeDirs = useMemo(
+    () =>
+      Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return new THREE.Vector3(Math.cos(a) * 0.65, 0.55 + (i % 2) * 0.35, Math.sin(a) * 0.65);
+      }),
+    []
+  );
+
+  useFrame(() => {
+    const t = Math.min(1, Math.max(0, (performance.now() - evt.createdAt) / 850));
+    const easeOut = 1 - Math.pow(1 - t, 3);
+
+    if (coreRef.current && coreMatRef.current) {
+      const s = 0.5 + easeOut * 3.2;
+      coreRef.current.scale.setScalar(s);
+      coreMatRef.current.opacity = Math.max(0, (1 - t * 1.45) * 0.95);
+    }
+    if (ringRef.current && ringMatRef.current) {
+      const rs = 0.6 + easeOut * 7.8;
+      ringRef.current.scale.set(rs, rs, 1);
+      ringMatRef.current.opacity = Math.max(0, (1 - t) * 0.8);
+    }
+    if (lightRef.current) {
+      lightRef.current.intensity = Math.max(0, (1 - t * 2.2) * 42);
+    }
+    if (sparksRef.current) {
+      sparksRef.current.children.forEach((child, idx) => {
+        const dir = sparkDirs[idx];
+        const dist = easeOut * (4.2 + (idx % 3) * 1.5);
+        child.position.set(dir.x * dist, dir.y * dist - t * t * 1.6, dir.z * dist);
+        const sc = Math.max(0.05, 1 - t * 0.95);
+        child.scale.setScalar(sc);
+      });
+    }
+    if (smokeRef.current) {
+      smokeRef.current.children.forEach((child, idx) => {
+        const dir = smokeDirs[idx];
+        child.position.set(dir.x * easeOut * 2.6, dir.y * (0.4 + easeOut * 3.1), dir.z * easeOut * 2.6);
+        const sc = 0.55 + easeOut * 1.45;
+        child.scale.setScalar(sc);
+        const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        mat.opacity = Math.max(0, (1 - t) * 0.62);
+      });
+    }
+  });
+
+  return (
+    <group position={[evt.pos.x, evt.pos.y, evt.pos.z]}>
+      <pointLight ref={lightRef} color="#fb923c" intensity={42} distance={24} decay={1.6} />
+      <mesh ref={coreRef}>
+        <sphereGeometry args={[1, 16, 16]} />
+        <meshBasicMaterial ref={coreMatRef} color="#ffedd5" transparent opacity={0.95} />
+      </mesh>
+      <mesh ref={ringRef} position={[0, 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.72, 1.0, 28]} />
+        <meshBasicMaterial ref={ringMatRef} color="#fbbf24" transparent opacity={0.8} side={THREE.DoubleSide} />
+      </mesh>
+      <group ref={sparksRef}>
+        {sparkDirs.map((_, i) => (
+          <mesh key={i}>
+            <boxGeometry args={[0.14, 0.14, 0.36]} />
+            <meshBasicMaterial color={i % 2 === 0 ? '#fef08a' : '#f97316'} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={smokeRef}>
+        {smokeDirs.map((_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.85, 10, 10]} />
+            <meshStandardMaterial color="#27272a" roughness={0.95} transparent opacity={0.6} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/** Smooth high-velocity tapered bullet tracer w/ bright warm-white core & gold halo */
+function BulletTracerMesh({ tracer }: { tracer: TracerLine }) {
+  const matInnerRef = useRef<THREE.MeshBasicMaterial>(null);
+  const matOuterRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  const { mid, len, quat } = useMemo(() => {
+    const vFrom = new THREE.Vector3(tracer.from.x, tracer.from.y, tracer.from.z);
+    const vTo = new THREE.Vector3(tracer.to.x, tracer.to.y, tracer.to.z);
+    const dir = vTo.clone().sub(vFrom);
+    const length = Math.max(0.2, dir.length());
+    const midpoint: [number, number, number] = [
+      (tracer.from.x + tracer.to.x) / 2,
+      (tracer.from.y + tracer.to.y) / 2,
+      (tracer.from.z + tracer.to.z) / 2
+    ];
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    return { mid: midpoint, len: length, quat: q };
+  }, [tracer]);
+
+  useFrame(() => {
+    const life = Math.max(0, Math.min(1, (tracer.expiresAt - performance.now()) / 150));
+    if (matInnerRef.current) matInnerRef.current.opacity = life * 0.95;
+    if (matOuterRef.current) matOuterRef.current.opacity = life * 0.42;
+  });
+
+  return (
+    <group position={mid} quaternion={quat}>
+      <mesh>
+        <cylinderGeometry args={[0.011, 0.005, len, 6]} />
+        <meshBasicMaterial ref={matInnerRef} color="#fffbeb" transparent opacity={0.95} />
+      </mesh>
+      <mesh>
+        <cylinderGeometry args={[0.028, 0.012, len, 6]} />
+        <meshBasicMaterial ref={matOuterRef} color="#facc15" transparent opacity={0.42} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function BulletImpactBurst({ impact }: { impact: BulletImpact }) {
+  const sparkRef = useRef<THREE.Mesh>(null);
+  const sparkMatRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  useFrame(() => {
+    const age = performance.now() - impact.createdAt;
+    const t = Math.min(1, age / 220);
+    if (sparkRef.current && sparkMatRef.current) {
+      sparkRef.current.visible = t < 1;
+      sparkRef.current.scale.setScalar(0.4 + t * 1.9);
+      sparkMatRef.current.opacity = Math.max(0, 1 - t);
+    }
+  });
+
+  return (
+    <group position={[impact.pos.x, impact.pos.y, impact.pos.z]}>
+      <mesh>
+        <sphereGeometry args={[0.042, 6, 6]} />
+        <meshBasicMaterial color="#1e293b" />
+      </mesh>
+      <mesh ref={sparkRef}>
+        <sphereGeometry args={[0.08, 8, 8]} />
+        <meshBasicMaterial ref={sparkMatRef} color="#fde047" transparent opacity={0.95} />
+      </mesh>
+    </group>
+  );
 }
 
 interface FirstPersonSceneProps {
@@ -49,21 +348,7 @@ interface FirstPersonSceneProps {
   myIdHash: number;
   myEquippedSkins: Record<WeaponId | 'spray', string>;
   paused: boolean;
-  onHudUpdate: (hud: {
-    hp: number;
-    maxHp: number;
-    ammo: number;
-    maxAmmo: number;
-    nadesLeft: number;
-    weaponId: WeaponId;
-    activeSlot: ActiveSlot;
-    alive: boolean;
-    sliding: boolean;
-    ads: boolean;
-    matchRemainingSec?: number;
-    teamScores?: [number, number];
-    reloadProgress?: number;
-  }) => void;
+  onHudUpdate: (hud: MatchHudState) => void;
 }
 
 function MatchWorld({
@@ -76,13 +361,20 @@ function MatchWorld({
   const { camera, gl } = useThree();
   const settings = useSettingsStore((s) => s.settings);
 
-  const [remotePlayers, setRemotePlayers] = useState<SnapshotPacket['players']>([]);
-  const [grenades, setGrenades] = useState<SnapshotPacket['grenades']>([]);
+  const [remoteRoster, setRemoteRoster] = useState<RemoteRosterEntry[]>([]);
+  const [nadeList, setNadeList] = useState<Array<{ id: number; pos: Vec3 }>>([]);
   const [tracers, setTracers] = useState<TracerLine[]>([]);
   const [muzzleFlash, setMuzzleFlash] = useState(false);
   const [casings, setCasings] = useState<ShellCasing[]>([]);
   const [impacts, setImpacts] = useState<BulletImpact[]>([]);
+  const [explosions, setExplosions] = useState<ExplosionEventFx[]>([]);
   const [reloadProgress, setReloadProgress] = useState(0);
+
+  const remoteTargetsRef = useRef<Map<number, RemoteInterpTarget>>(new Map());
+  const nadeTargetsRef = useRef<Map<number, Vec3>>(new Map());
+  const remoteRosterKeyRef = useRef('');
+  const nadeIdsKeyRef = useRef('');
+  const shakeRef = useRef(0);
 
   const keysRef = useRef<Set<string>>(new Set());
   const yawRef = useRef(0);
@@ -151,7 +443,7 @@ function MatchWorld({
     lastShotAtRef.current = now;
     muzzleFlashUntilRef.current = now + 55;
     setMuzzleFlash(true);
-    // Eject tumbling 3D brass shell casing from right ejection port
+
     if (viewmodelRef.current && spec.id !== 'shotgun') {
       const right = new THREE.Vector3(1, 0, 0).applyEuler(camera.rotation);
       const up = new THREE.Vector3(0, 1, 0).applyEuler(camera.rotation);
@@ -350,28 +642,83 @@ function MatchWorld({
             room.modifiers ?? DEFAULT_MATCH_MODIFIERS
           );
         }
-        setRemotePlayers(snap.players.filter((p) => p.idHash !== myIdHash && Boolean(p.flags & 1)));
-        setGrenades(snap.grenades);
+
+        // Update mutable interpolation map for 60+fps jitter-free PlayerRig motion
+        const nextMap = remoteTargetsRef.current;
+        const nextIds = new Set<number>();
+        const aliveRemotes: RemoteRosterEntry[] = [];
+        for (const p of snap.players) {
+          if (p.idHash === myIdHash || !Boolean(p.flags & 1)) continue;
+          nextIds.add(p.idHash);
+          nextMap.set(p.idHash, {
+            x: p.pos.x,
+            y: p.pos.y,
+            z: p.pos.z,
+            yaw: p.yaw,
+            pitch: p.pitch,
+            vx: p.vel.x,
+            vz: p.vel.z,
+            crouching: Boolean(p.flags & 2),
+            sliding: Boolean(p.flags & 4)
+          });
+          aliveRemotes.push({
+            idHash: p.idHash,
+            team: p.flags & 8 ? 1 : 0,
+            weaponId: p.weaponId,
+            activeSlot: p.activeSlot
+          });
+        }
+        for (const k of nextMap.keys()) {
+          if (!nextIds.has(k)) nextMap.delete(k);
+        }
+        const rosterKey = aliveRemotes.map((r) => `${r.idHash}:${r.team}:${r.weaponId}:${r.activeSlot}`).join('|');
+        if (rosterKey !== remoteRosterKeyRef.current) {
+          remoteRosterKeyRef.current = rosterKey;
+          setRemoteRoster(aliveRemotes);
+        }
+
+        // Smooth ref sync for live frag grenades
+        const nMap = nadeTargetsRef.current;
+        const seenNades = new Set<number>();
+        for (const g of snap.grenades) {
+          seenNades.add(g.id);
+          nMap.set(g.id, g.pos);
+        }
+        for (const k of nMap.keys()) {
+          if (!seenNades.has(k)) nMap.delete(k);
+        }
+        const nKey = snap.grenades.map((g) => g.id).join(',');
+        if (nKey !== nadeIdsKeyRef.current) {
+          nadeIdsKeyRef.current = nKey;
+          setNadeList(snap.grenades);
+        }
       }),
       netClient.on('hit', (evt) => {
         if (evt.attackerHash === myIdHash) {
           soundEngine.playHitmarker(evt.isHeadshot);
         }
       }),
-      netClient.on('explosion', () => {
+      netClient.on('explosion', (pos) => {
         soundEngine.playExplosion();
+        const nowPerf = performance.now();
+        setExplosions((prev) => [...prev.slice(-8), { id: Math.random(), pos, createdAt: nowPerf, expiresAt: nowPerf + 880 }]);
+        const pPos = localStateRef.current.pos;
+        const dist = Math.hypot(pos.x - pPos.x, pos.y - pPos.y, pos.z - pPos.z);
+        if (dist < 18) {
+          shakeRef.current = Math.max(shakeRef.current, Math.max(0.05, (1 - dist / 18) * 0.28));
+        }
       }),
       netClient.on('tracer', (t) => {
         if (!settings.video.fpBulletTracers) return;
         const nowPerf = performance.now();
-        setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, expiresAt: nowPerf + 140 }]);
-        setImpacts((prev) => [...prev.slice(-18), { id: Math.random(), pos: t.to, expiresAt: nowPerf + 3500 }]);
+        setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, createdAt: nowPerf, expiresAt: nowPerf + 150 }]);
+        setImpacts((prev) => [...prev.slice(-18), { id: Math.random(), pos: t.to, createdAt: nowPerf, expiresAt: nowPerf + 3000 }]);
       })
     ];
     return () => unsubs.forEach((u) => u());
   }, [myIdHash, room.mapId, room.modifiers, settings.video.fpBulletTracers]);
 
-  // Fixed 60 Hz client step + auto-fire + camera/viewmodel update
+  // Fixed 60 Hz client step + auto-fire + smooth slide/FOV/camera/explosion shake update
   const accumRef = useRef(0);
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
@@ -415,13 +762,17 @@ function MatchWorld({
       }
     }
 
-    // Camera sync, smooth crouch/slide transition, camera roll & FOV rush
+    // Smooth camera eye height, subtle slide horizon tilt, FOV speed rush & explosion shake
     const p = localStateRef.current;
     const nowPerf = performance.now();
     const targetEyeY = getPlayerEyeHeight(p);
-    smoothEyeYRef.current += (targetEyeY - smoothEyeYRef.current) * Math.min(1, dt * 15);
-    smoothSlideRollRef.current += ((p.sliding ? 1 : 0) - smoothSlideRollRef.current) * Math.min(1, dt * 14);
+    smoothEyeYRef.current += (targetEyeY - smoothEyeYRef.current) * (1 - Math.exp(-16 * dt));
+    smoothSlideRollRef.current += ((p.sliding ? 1 : 0) - smoothSlideRollRef.current) * (1 - Math.exp(-15 * dt));
     const slideAmt = smoothSlideRollRef.current;
+
+    shakeRef.current = Math.max(0, shakeRef.current - dt * 0.72);
+    const shakeX = shakeRef.current > 0 ? Math.sin(state.clock.elapsedTime * 55) * shakeRef.current * 0.14 : 0;
+    const shakeY = shakeRef.current > 0 ? Math.cos(state.clock.elapsedTime * 68) * shakeRef.current * 0.16 : 0;
 
     let currentReloadProg = 0;
     if (reloadDurationRef.current > 0) {
@@ -437,50 +788,52 @@ function MatchWorld({
       setReloadProgress(0);
     }
 
-    camera.position.set(p.pos.x, p.pos.y + smoothEyeYRef.current, p.pos.z);
+    camera.position.set(p.pos.x + shakeX, p.pos.y + smoothEyeYRef.current + shakeY, p.pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yawRef.current;
     camera.rotation.x = pitchRef.current;
-    camera.rotation.z = -0.105 * slideAmt;
+    camera.rotation.z = -0.022 * slideAmt;
 
     const persp = camera as THREE.PerspectiveCamera;
     const isScopedAds = adsRef.current && activeSlotRef.current === 0 && currentReloadProg === 0;
-    const targetFov = isScopedAds ? WEAPONS[p.weaponId].adsFov : settings.video.fov + slideAmt * 6.5;
+    const targetFov = isScopedAds ? WEAPONS[p.weaponId].adsFov : settings.video.fov + slideAmt * 8.5;
     if (Math.abs(persp.fov - targetFov) > 0.05) {
-      persp.fov += (targetFov - persp.fov) * Math.min(1, dt * 14);
+      persp.fov += (targetFov - persp.fov) * (1 - Math.exp(-16 * dt));
       persp.updateProjectionMatrix();
     }
 
-    // Viewmodel positioning attached to camera w/ smooth ADS, slide cant & reload animation
+    // Viewmodel positioning attached to camera w/ smooth ADS, subtle slide cant & reload animation
     recoilRef.current = Math.max(0, recoilRef.current - dt * 0.65);
     const targetAds = isScopedAds ? 1 : 0;
-    adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * 16);
+    adsBlendRef.current += (targetAds - adsBlendRef.current) * (1 - Math.exp(-16 * dt));
     const adsBlend = adsBlendRef.current;
 
     if (viewmodelRef.current) {
       const handSign = settings.general.leftHanded ? -1 : 1;
       const moveSpeed = Math.hypot(p.vel.x, p.vel.z);
-      const swayAmp = (1 - adsBlend * 0.85) * (moveSpeed > 1 ? 0.009 : 0.0012);
+      const swayAmp = (1 - adsBlend * 0.85) * (moveSpeed > 1 ? 0.0085 : 0.0012);
       const swayX = Math.sin(state.clock.elapsedTime * 6.5) * swayAmp;
       const swayY = Math.abs(Math.cos(state.clock.elapsedTime * 6.5)) * swayAmp;
       const reloadCurve = Math.sin(currentReloadProg * Math.PI);
 
       viewmodelRef.current.position.copy(camera.position);
       viewmodelRef.current.rotation.copy(camera.rotation);
-      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX - handSign * 0.04 * slideAmt);
-      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY - 0.04 * slideAmt - 0.065 * reloadCurve);
+      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX - handSign * 0.025 * slideAmt);
+      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY - 0.025 * slideAmt - 0.065 * reloadCurve);
       viewmodelRef.current.translateZ(-0.38 * (1 - adsBlend) - 0.22 * adsBlend + recoilRef.current * 0.45);
       viewmodelRef.current.rotateY(handSign * 0.055 * (1 - adsBlend));
-      viewmodelRef.current.rotateZ(-0.28 * slideAmt * (1 - adsBlend) + handSign * 0.42 * reloadCurve);
+      viewmodelRef.current.rotateZ(-0.14 * slideAmt * (1 - adsBlend) + handSign * 0.42 * reloadCurve);
       viewmodelRef.current.rotateX(recoilRef.current - 0.22 * reloadCurve);
     }
 
-    // Expire tracers, muzzle flash, tumbling brass casings & wall impacts
     if (muzzleFlash && nowPerf > muzzleFlashUntilRef.current) {
       setMuzzleFlash(false);
     }
     if (tracers.some((t) => t.expiresAt <= nowPerf)) {
       setTracers((prev) => prev.filter((t) => t.expiresAt > nowPerf));
+    }
+    if (explosions.some((ex) => ex.expiresAt <= nowPerf)) {
+      setExplosions((prev) => prev.filter((ex) => ex.expiresAt > nowPerf));
     }
     if (casings.length > 0) {
       setCasings((prev) =>
@@ -498,9 +851,11 @@ function MatchWorld({
       setImpacts((prev) => prev.filter((im) => im.expiresAt > nowPerf));
     }
 
-    // Throttle HUD React updates (~20 Hz)
+    // Throttle HUD React updates (~20 Hz) including live nearby grenade warnings
     if (nowPerf - lastHudSyncRef.current > 50) {
       lastHudSyncRef.current = nowPerf;
+      const activeNades = Array.from(nadeTargetsRef.current.entries()).map(([id, pos]) => ({ id, pos }));
+      const nearbyNades = computeNearbyNadeIndicators(p.pos, yawRef.current, activeNades);
       onHudUpdate({
         hp: p.hp,
         maxHp: p.maxHp,
@@ -514,7 +869,8 @@ function MatchWorld({
         ads: adsRef.current,
         matchRemainingSec: matchRemainingSecRef.current,
         teamScores: teamScoresRef.current,
-        reloadProgress: currentReloadProg
+        reloadProgress: currentReloadProg,
+        nearbyNades
       });
     }
   });
@@ -525,14 +881,13 @@ function MatchWorld({
     return m;
   }, [room.players]);
 
-  const localTeam = localStateRef.current.team;
   const hideViewmodelForSniperScope = adsRef.current && localStateRef.current.weaponId === 'sniper' && activeSlotRef.current === 0;
 
   return (
     <>
       <MapRenderer mapId={room.mapId} />
 
-      {/* First-person weapon viewmodel + tactical operator arms */}
+      {/* First-person weapon viewmodel + matching character sleeves */}
       {localStateRef.current.alive && !hideViewmodelForSniperScope && (
         <group ref={viewmodelRef}>
           <WeaponMesh
@@ -545,59 +900,41 @@ function MatchWorld({
           />
           <FirstPersonArms
             activeSlot={activeSlotRef.current}
+            weaponId={localStateRef.current.weaponId}
             leftHanded={settings.general.leftHanded}
             reloadProgress={reloadProgress}
           />
         </group>
       )}
 
-      {/* Remote Players */}
-      {remotePlayers.map((rp) => {
-        const meta = participantByHash.get(rp.idHash);
-        const rpTeam = rp.flags & 8 ? 1 : 0;
-        const isEnemy = room.mode === 'ffa' || rpTeam !== localTeam;
+      {/* Smooth 60+fps Interpolated Remote Players */}
+      {remoteRoster.map((entry) => {
+        const meta = participantByHash.get(entry.idHash);
         return (
-          <PlayerRig
-            key={rp.idHash}
-            position={[rp.pos.x, rp.pos.y, rp.pos.z]}
-            yaw={rp.yaw}
-            pitch={rp.pitch}
-            team={rpTeam}
-            weaponId={rp.weaponId}
-            activeSlot={rp.activeSlot}
-            skinId={meta?.equippedSkins[rp.weaponId] ?? `default_${rp.weaponId}`}
+          <RemotePlayerInterp
+            key={entry.idHash}
+            entry={entry}
+            targetsMapRef={remoteTargetsRef}
+            skinId={meta?.equippedSkins[entry.weaponId] ?? 'default_matte'}
             username={meta?.username}
-            isEnemy={isEnemy}
-            outlineMode={settings.video.enemyOutline}
-            crouching={Boolean(rp.flags & 2)}
-            sliding={Boolean(rp.flags & 4)}
           />
         );
       })}
 
-      {/* Live Frag Grenades */}
-      {grenades.map((g) => (
-        <mesh key={g.id} position={[g.pos.x, g.pos.y, g.pos.z]} castShadow>
-          <sphereGeometry args={[0.14, 10, 10]} />
-          <meshStandardMaterial color="#84cc16" emissive="#4d7c0f" emissiveIntensity={0.6} />
-        </mesh>
+      {/* Live Sculpted Frag Grenades w/ Pulsing Red Fuse Beacon */}
+      {nadeList.map((g) => (
+        <SculptedFragGrenade key={g.id} id={g.id} targetsRef={nadeTargetsRef} initialPos={g.pos} />
       ))}
 
-      {/* Bullet Tracers */}
-      {tracers.map((t) => {
-        const mid: [number, number, number] = [(t.from.x + t.to.x) / 2, (t.from.y + t.to.y) / 2, (t.from.z + t.to.z) / 2];
-        const len = Math.hypot(t.to.x - t.from.x, t.to.y - t.from.y, t.to.z - t.from.z);
-        const q = new THREE.Quaternion().setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0),
-          new THREE.Vector3(t.to.x - t.from.x, t.to.y - t.from.y, t.to.z - t.from.z).normalize()
-        );
-        return (
-          <mesh key={t.id} position={mid} quaternion={q}>
-            <cylinderGeometry args={[0.015, 0.015, len, 6]} />
-            <meshBasicMaterial color="#fde047" transparent opacity={0.85} />
-          </mesh>
-        );
-      })}
+      {/* Multi-Layered Frag Grenade Explosions */}
+      {explosions.map((evt) => (
+        <ExplosionEffect key={evt.id} evt={evt} />
+      ))}
+
+      {/* Fast Tapered Warm-White/Gold Bullet Tracers */}
+      {tracers.map((t) => (
+        <BulletTracerMesh key={t.id} tracer={t} />
+      ))}
 
       {/* Tumbling 3D Brass Shell Casings */}
       {casings.map((c) => (
@@ -607,16 +944,13 @@ function MatchWorld({
         </mesh>
       ))}
 
-      {/* Bullet Impact Marks */}
+      {/* Bullet Impact Scorches + Sparks */}
       {impacts.map((im) => (
-        <mesh key={im.id} position={[im.pos.x, im.pos.y, im.pos.z]}>
-          <sphereGeometry args={[0.045, 6, 6]} />
-          <meshBasicMaterial color="#1f2937" />
-        </mesh>
+        <BulletImpactBurst key={im.id} impact={im} />
       ))}
 
       <EffectComposer>
-        <Bloom intensity={0.45} luminanceThreshold={0.85} mipmapBlur />
+        <Bloom intensity={0.42} luminanceThreshold={0.86} mipmapBlur />
       </EffectComposer>
     </>
   );

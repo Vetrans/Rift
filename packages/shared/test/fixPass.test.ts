@@ -57,18 +57,18 @@ function makeInput(overrides: Partial<PlayerInputFrame> = {}): PlayerInputFrame 
 }
 
 describe('fix-pass shared physics, ramp traversal, grenade ramp bounce, and binary guards', () => {
-  it('allows walking smoothly up Outpost ramp onto central deck without getting trapped at lip, and blocks sideways clipping into ramp', () => {
-    const map = MAPS.outpost;
-    // Walk south (+z) up op_ramp_n (z: -8..-4, y: 0..2.2, x: -2.5..2.5) onto op_center_deck (z: -4..4, y: 0..2.2)
-    let p = makePlayer({ pos: { x: 0, y: 0, z: -9 }, yaw: Math.PI }); // yaw=PI faces +Z
+  it('allows walking smoothly up Vineyard ramp onto central terrace without getting trapped at lip, and blocks sideways clipping into ramp', () => {
+    const map = MAPS.vineyard;
+    // Walk south (+z) up vy_ramp_n (z: -8.5..-4.5, y: 0..2.2, x: -2.5..2.5) onto vy_center_deck (z: -4.5..4.5, y: 0..2.2)
+    let p = makePlayer({ pos: { x: 0, y: 0, z: -9.5 }, yaw: Math.PI }); // yaw=PI faces +Z
     for (let i = 0; i < 80; i++) {
       p = stepPlayerPhysics(p, makeInput({ seq: i, yaw: Math.PI, forward: 1 }), map, DEFAULT_MATCH_MODIFIERS, 1 / 60);
     }
-    expect(p.pos.z).toBeGreaterThan(-3.5);
+    expect(p.pos.z).toBeGreaterThan(-4.0);
     expect(p.pos.y).toBeCloseTo(2.2, 1);
 
-    // Try walking sideways from x=-4, z=-5 (below ramp height) into high part of ramp -> should be blocked outside x <= -2.5
-    let side = makePlayer({ pos: { x: -3.2, y: 0, z: -4.5 }, yaw: -Math.PI / 2 }); // faces +X
+    // Try walking sideways from x=-3.2, z=-5.5 (below ramp height) into high part of ramp -> should be blocked outside x <= -2.5
+    let side = makePlayer({ pos: { x: -3.2, y: 0, z: -5.5 }, yaw: -Math.PI / 2 }); // faces +X
     for (let i = 0; i < 15; i++) {
       side = stepPlayerPhysics(side, makeInput({ seq: i, yaw: -Math.PI / 2, forward: 1 }), map, DEFAULT_MATCH_MODIFIERS, 1 / 60);
     }
@@ -76,13 +76,13 @@ describe('fix-pass shared physics, ramp traversal, grenade ramp bounce, and bina
   });
 
   it('bounces grenades off ramp slopes instead of falling through them', () => {
-    const map = MAPS.outpost;
+    const map = MAPS.vineyard;
     let nade: GrenadeSimState = {
       id: 1,
       ownerId: 'p1',
       ownerHash: 1,
       team: 0,
-      pos: { x: 0, y: 2.0, z: -6.0 },
+      pos: { x: 0, y: 2.0, z: -6.5 },
       vel: { x: 0, y: -8, z: 0 },
       fuseRemaining: 2.5
     };
@@ -130,15 +130,15 @@ describe('fix-pass shared physics, ramp traversal, grenade ramp bounce, and bina
   });
 
   it('picks farthest fallback spawn when all fixed spawns are within 3m of alive players', () => {
-    const map = MAPS.outpost;
-    // Occupy all 4 alpha spawns: op_a1 (-19,-5), op_a2 (-19,5), op_a3 (-19,-14), op_a4 (-19,14)
+    const map = MAPS.vineyard;
+    // Occupy all 4 alpha spawns: vy_a1 (-20,-5), vy_a2 (-20,5), vy_a3 (-20,-15), vy_a4 (-20,15)
     const players = [
-      makePlayer({ id: 'e1', team: 1, pos: { x: -19, y: 0, z: -5 } }),
-      makePlayer({ id: 'e2', team: 1, pos: { x: -19, y: 0, z: 5 } }),
-      makePlayer({ id: 'e3', team: 1, pos: { x: -19, y: 0, z: -14 } }),
-      makePlayer({ id: 'e4', team: 1, pos: { x: -16.5, y: 0, z: 14 } }) // 2.5m away from op_a4 (farthest)
+      makePlayer({ id: 'e1', team: 1, pos: { x: -20, y: 0, z: -5 } }),
+      makePlayer({ id: 'e2', team: 1, pos: { x: -20, y: 0, z: 5 } }),
+      makePlayer({ id: 'e3', team: 1, pos: { x: -20, y: 0, z: -15 } }),
+      makePlayer({ id: 'e4', team: 1, pos: { x: -17.5, y: 0, z: 15 } }) // 2.5m away from vy_a4 (farthest)
     ];
     const chosen = selectLogicalSpawn(map, 'tdm', 0, players);
-    expect(chosen.id).toBe('op_a4');
+    expect(chosen.id).toBe('vy_a4');
   });
 });
