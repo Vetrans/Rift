@@ -1,0 +1,437 @@
+import {
+  DEFAULT_MATCH_MODIFIERS,
+  WEAPONS,
+  getPlayerEyeHeight,
+  stepPlayerPhysics,
+  type ActiveSlot,
+  type MapId,
+  type PlayerInputFrame,
+  type PlayerSimState,
+  type SnapshotPacket,
+  type Vec3,
+  type WeaponId
+} from '@deadshot-oss/shared';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Bloom, EffectComposer } from '@react-three/postprocessing';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { MAPS } from '@deadshot-oss/shared';
+import { soundEngine } from '../lib/audio.js';
+import { useSettingsStore } from '../lib/settingsStore.js';
+import { MapRenderer } from './maps/MapRenderer.js';
+import { PredictionBuffer, netClient, type LobbyRoomSummary } from './netClient.js';
+import { PlayerRig } from './PlayerRig.js';
+import { WeaponMesh } from './weapons/WeaponModels.js';
+
+interface TracerLine {
+  id: number;
+  from: Vec3;
+  to: Vec3;
+  expiresAt: number;
+}
+
+interface SprayDecal {
+  id: number;
+  pos: Vec3;
+  color: string;
+}
+
+interface FirstPersonSceneProps {
+  room: LobbyRoomSummary;
+  myUserId: string;
+  myIdHash: number;
+  myEquippedSkins: Record<WeaponId | 'spray', string>;
+  paused: boolean;
+  onHudUpdate: (hud: {
+    hp: number;
+    maxHp: number;
+    ammo: number;
+    maxAmmo: number;
+    nadesLeft: number;
+    weaponId: WeaponId;
+    activeSlot: ActiveSlot;
+    alive: boolean;
+    sliding: boolean;
+    ads: boolean;
+  }) => void;
+}
+
+function MatchWorld({
+  room,
+  myIdHash,
+  myEquippedSkins,
+  paused,
+  onHudUpdate
+}: Omit<FirstPersonSceneProps, 'myUserId'>) {
+  const { camera, gl } = useThree();
+  const settings = useSettingsStore((s) => s.settings);
+
+  const [remotePlayers, setRemotePlayers] = useState<SnapshotPacket['players']>([]);
+  const [grenades, setGrenades] = useState<SnapshotPacket['grenades']>([]);
+  const [tracers, setTracers] = useState<TracerLine[]>([]);
+  const [sprays, setSprays] = useState<SprayDecal[]>([]);
+
+  const keysRef = useRef<Set<string>>(new Set());
+  const yawRef = useRef(0);
+  const pitchRef = useRef(0);
+  const adsRef = useRef(false);
+  const activeSlotRef = useRef<ActiveSlot>(0);
+  const seqRef = useRef(0);
+  const recoilRef = useRef(0);
+  const predRef = useRef(new PredictionBuffer());
+  const localStateRef = useRef<PlayerSimState>({
+    id: 'local',
+    idHash: myIdHash,
+    team: 0,
+    pos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
+    yaw: 0,
+    pitch: 0,
+    grounded: true,
+    crouching: false,
+    sliding: false,
+    slideTimer: 0,
+    slideCooldown: 0,
+    hp: 100,
+    maxHp: 100,
+    alive: false,
+    weaponId: 'ar',
+    activeSlot: 0,
+    ammo: 30,
+    nadesLeft: 2,
+    reloadingUntil: 0
+  });
+  const viewmodelRef = useRef<THREE.Group>(null);
+  const lastHudSyncRef = useRef(0);
+
+  // Pointer lock & mouse/keyboard listeners
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onMouseMove = (e: MouseEvent) => {
+      if (document.pointerLockElement !== dom || paused) return;
+      const wSpec = WEAPONS[localStateRef.current.weaponId];
+      const sens =
+        0.0022 *
+        settings.controls.sensitivity *
+        (adsRef.current ? settings.controls.zoomSensMultiplier * (wSpec.id === 'sniper' ? 0.55 : 1) : 1);
+      const ySign = settings.controls.invertMouseY ? 1 : -1;
+      yawRef.current -= e.movementX * sens;
+      pitchRef.current = Math.max(-1.48, Math.min(1.48, pitchRef.current + e.movementY * sens * ySign));
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (paused) return;
+      if (document.pointerLockElement !== dom) {
+        if (localStateRef.current.alive) dom.requestPointerLock?.();
+        return;
+      }
+      if (!localStateRef.current.alive) return;
+
+      if (e.button === 2) {
+        adsRef.current = settings.controls.toggleAds ? !adsRef.current : true;
+        return;
+      }
+      if (e.button === 0) {
+        if (activeSlotRef.current === 2) {
+          if (localStateRef.current.nadesLeft > 0) {
+            netClient.sendJson({ type: 'throw_nade' });
+          }
+          return;
+        }
+        if (activeSlotRef.current === 1) {
+          soundEngine.playKnife();
+          netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, false);
+          return;
+        }
+        const spec = WEAPONS[localStateRef.current.weaponId];
+        if (localStateRef.current.ammo > 0) {
+          soundEngine.playShot(spec.id);
+          recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
+          pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
+          netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
+        }
+      }
+    };
+
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 2 && !settings.controls.toggleAds) {
+        adsRef.current = false;
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      keysRef.current.add(e.code);
+      if (paused) return;
+      const kb = settings.keybinds;
+      if (e.code === kb.weapon1) activeSlotRef.current = 0;
+      else if (e.code === kb.knife) activeSlotRef.current = 1;
+      else if (e.code === kb.frag || e.code === kb.fragAlt) {
+        if (activeSlotRef.current !== 2) activeSlotRef.current = 2;
+        else if (localStateRef.current.nadesLeft > 0) netClient.sendJson({ type: 'throw_nade' });
+      } else if (e.code === kb.reload) {
+        soundEngine.playReload();
+        netClient.sendJson({ type: 'reload' });
+      } else if (e.code === kb.spray && localStateRef.current.alive) {
+        setSprays((prev) => [
+          ...prev.slice(-15),
+          { id: Date.now(), pos: { ...localStateRef.current.pos, y: 0.02 }, color: '#38bdf8' }
+        ]);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onCtx = (e: MouseEvent) => e.preventDefault();
+
+    window.addEventListener('mousemove', onMouseMove);
+    dom.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    dom.addEventListener('contextmenu', onCtx);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      dom.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      dom.removeEventListener('contextmenu', onCtx);
+    };
+  }, [gl.domElement, paused, settings]);
+
+  // Network snapshot subscription
+  useEffect(() => {
+    netClient.setCallbacks({
+      onSnapshot: (snap) => {
+        const mine = snap.players.find((p) => p.idHash === myIdHash);
+        if (mine) {
+          const authState: PlayerSimState = {
+            ...localStateRef.current,
+            pos: mine.pos,
+            vel: mine.vel,
+            hp: mine.hp,
+            alive: Boolean(mine.flags & 1),
+            crouching: Boolean(mine.flags & 2),
+            sliding: Boolean(mine.flags & 4),
+            team: mine.flags & 8 ? 1 : 0,
+            weaponId: mine.weaponId,
+            ammo: mine.ammo
+          };
+          localStateRef.current = predRef.current.reconcile(
+            authState,
+            snap.ackSeq,
+            MAPS[room.mapId],
+            room.modifiers ?? DEFAULT_MATCH_MODIFIERS
+          );
+        }
+        setRemotePlayers(snap.players.filter((p) => p.idHash !== myIdHash && Boolean(p.flags & 1)));
+        setGrenades(snap.grenades);
+      },
+      onHit: (evt) => {
+        if (evt.attackerHash === myIdHash) {
+          soundEngine.playHitmarker(evt.isHeadshot);
+        }
+      },
+      onExplosion: () => {
+        soundEngine.playExplosion();
+      },
+      onTracer: (t) => {
+        if (!settings.video.fpBulletTracers) return;
+        setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, expiresAt: performance.now() + 140 }]);
+      }
+    });
+  }, [myIdHash, room.mapId, room.modifiers, settings.video.fpBulletTracers]);
+
+  // Fixed 60 Hz client step + camera/viewmodel update
+  const accumRef = useRef(0);
+  useFrame((state, delta) => {
+    const dt = Math.min(0.05, delta);
+    accumRef.current += dt;
+    const map = MAPS[room.mapId];
+    const kb = settings.keybinds;
+
+    while (accumRef.current >= 1 / 60) {
+      accumRef.current -= 1 / 60;
+      if (localStateRef.current.alive && !paused) {
+        const keys = keysRef.current;
+        const frame: PlayerInputFrame = {
+          seq: ++seqRef.current,
+          tick: seqRef.current,
+          yaw: yawRef.current,
+          pitch: pitchRef.current,
+          forward: (keys.has(kb.forward) ? 1 : 0) - (keys.has(kb.backward) ? 1 : 0),
+          strafe: (keys.has(kb.right) ? 1 : 0) - (keys.has(kb.left) ? 1 : 0),
+          jump: keys.has(kb.jump),
+          crouch: keys.has(kb.crouch),
+          slide: keys.has(kb.slide),
+          ads: adsRef.current,
+          activeSlot: activeSlotRef.current
+        };
+        if (frame.slide && !localStateRef.current.sliding && localStateRef.current.grounded) {
+          soundEngine.playSlide();
+        }
+        localStateRef.current = stepPlayerPhysics(localStateRef.current, frame, map, room.modifiers, 1 / 60);
+        predRef.current.pushInput(frame);
+        netClient.sendInput(frame);
+      }
+    }
+
+    // Camera sync & smooth ADS FOV
+    const p = localStateRef.current;
+    const eyeY = getPlayerEyeHeight(p);
+    camera.position.set(p.pos.x, p.pos.y + eyeY, p.pos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yawRef.current;
+    camera.rotation.x = pitchRef.current;
+
+    const persp = camera as THREE.PerspectiveCamera;
+    const targetFov = adsRef.current && activeSlotRef.current === 0 ? WEAPONS[p.weaponId].adsFov : settings.video.fov;
+    if (Math.abs(persp.fov - targetFov) > 0.05) {
+      persp.fov += (targetFov - persp.fov) * Math.min(1, dt * 14);
+      persp.updateProjectionMatrix();
+    }
+
+    // Viewmodel positioning attached to camera
+    recoilRef.current = Math.max(0, recoilRef.current - dt * 0.65);
+    if (viewmodelRef.current) {
+      const handSign = settings.general.leftHanded ? -1 : 1;
+      const adsBlend = adsRef.current && activeSlotRef.current === 0 ? 1 : 0;
+      const swayX = Math.sin(state.clock.elapsedTime * 6) * (Math.hypot(p.vel.x, p.vel.z) > 1 ? 0.008 : 0.001);
+      const swayY = Math.abs(Math.cos(state.clock.elapsedTime * 6)) * (Math.hypot(p.vel.x, p.vel.z) > 1 ? 0.008 : 0.001);
+
+      viewmodelRef.current.position.copy(camera.position);
+      viewmodelRef.current.rotation.copy(camera.rotation);
+      viewmodelRef.current.translateX(handSign * (0.22 * (1 - adsBlend * 0.92)) + swayX);
+      viewmodelRef.current.translateY(-0.2 + adsBlend * 0.055 - swayY);
+      viewmodelRef.current.translateZ(-0.42 + recoilRef.current * 0.45);
+      viewmodelRef.current.rotateX(recoilRef.current);
+    }
+
+    // Expire tracers
+    const nowPerf = performance.now();
+    if (tracers.some((t) => t.expiresAt <= nowPerf)) {
+      setTracers((prev) => prev.filter((t) => t.expiresAt > nowPerf));
+    }
+
+    // Throttle HUD React updates (~20 Hz)
+    if (nowPerf - lastHudSyncRef.current > 50) {
+      lastHudSyncRef.current = nowPerf;
+      onHudUpdate({
+        hp: p.hp,
+        maxHp: p.maxHp,
+        ammo: p.ammo,
+        maxAmmo: WEAPONS[p.weaponId].magSize,
+        nadesLeft: p.nadesLeft,
+        weaponId: p.weaponId,
+        activeSlot: activeSlotRef.current,
+        alive: p.alive,
+        sliding: p.sliding,
+        ads: adsRef.current
+      });
+    }
+  });
+
+  const participantByHash = useMemo(() => {
+    const m = new Map<number, LobbyRoomSummary['players'][number]>();
+    for (const pl of room.players) m.set(pl.idHash, pl);
+    return m;
+  }, [room.players]);
+
+  const localTeam = localStateRef.current.team;
+  const hideViewmodelForSniperScope = adsRef.current && localStateRef.current.weaponId === 'sniper' && activeSlotRef.current === 0;
+
+  return (
+    <>
+      <MapRenderer mapId={room.mapId} />
+
+      {/* First-person weapon viewmodel */}
+      {localStateRef.current.alive && !hideViewmodelForSniperScope && (
+        <group ref={viewmodelRef}>
+          <WeaponMesh
+            weaponId={localStateRef.current.weaponId}
+            activeSlot={activeSlotRef.current}
+            skinId={myEquippedSkins[localStateRef.current.weaponId]}
+            sightColor={settings.video.sightColor}
+          />
+        </group>
+      )}
+
+      {/* Remote Players */}
+      {remotePlayers.map((rp) => {
+        const meta = participantByHash.get(rp.idHash);
+        const rpTeam = rp.flags & 8 ? 1 : 0;
+        const isEnemy = room.mode === 'ffa' || rpTeam !== localTeam;
+        return (
+          <PlayerRig
+            key={rp.idHash}
+            position={[rp.pos.x, rp.pos.y, rp.pos.z]}
+            yaw={rp.yaw}
+            pitch={rp.pitch}
+            team={rpTeam}
+            weaponId={rp.weaponId}
+            activeSlot={rp.activeSlot}
+            skinId={meta?.equippedSkins[rp.weaponId] ?? `default_${rp.weaponId}`}
+            username={meta?.username}
+            isEnemy={isEnemy}
+            outlineMode={settings.video.enemyOutline}
+            crouching={Boolean(rp.flags & 2) || Boolean(rp.flags & 4)}
+          />
+        );
+      })}
+
+      {/* Live Frag Grenades */}
+      {grenades.map((g) => (
+        <mesh key={g.id} position={[g.pos.x, g.pos.y, g.pos.z]} castShadow>
+          <sphereGeometry args={[0.14, 10, 10]} />
+          <meshStandardMaterial color="#84cc16" emissive="#4d7c0f" emissiveIntensity={0.6} />
+        </mesh>
+      ))}
+
+      {/* Bullet Tracers */}
+      {tracers.map((t) => {
+        const mid: [number, number, number] = [(t.from.x + t.to.x) / 2, (t.from.y + t.to.y) / 2, (t.from.z + t.to.z) / 2];
+        const len = Math.hypot(t.to.x - t.from.x, t.to.y - t.from.y, t.to.z - t.from.z);
+        const q = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(t.to.x - t.from.x, t.to.y - t.from.y, t.to.z - t.from.z).normalize()
+        );
+        return (
+          <mesh key={t.id} position={mid} quaternion={q}>
+            <cylinderGeometry args={[0.015, 0.015, len, 6]} />
+            <meshBasicMaterial color="#fde047" transparent opacity={0.85} />
+          </mesh>
+        );
+      })}
+
+      {/* Floor Spray Decals */}
+      {sprays.map((sp) => (
+        <mesh key={sp.id} position={[sp.pos.x, sp.pos.y, sp.pos.z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.3, 0.75, 16]} />
+          <meshBasicMaterial color={sp.color} transparent opacity={0.8} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      <EffectComposer>
+        <Bloom intensity={0.35} luminanceThreshold={0.85} mipmapBlur />
+      </EffectComposer>
+    </>
+  );
+}
+
+export function FirstPersonScene(props: FirstPersonSceneProps) {
+  const settings = useSettingsStore((s) => s.settings);
+  return (
+    <div className="fixed inset-0 z-0">
+      <Canvas
+        shadows
+        dpr={[1, Math.min(1.5, settings.video.resolutionScale)]}
+        gl={{ antialias: settings.video.antiAliasing, powerPreference: 'high-performance' }}
+        camera={{ fov: settings.video.fov, near: 0.08, far: 400 }}
+      >
+        <MatchWorld {...props} />
+      </Canvas>
+    </div>
+  );
+}
