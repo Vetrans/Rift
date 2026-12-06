@@ -7,88 +7,84 @@ import { getPbrMaps } from './materials/pbrTextures.js';
 import { PlayerRig } from './PlayerRig.js';
 import { createSkyMaterial } from './shaders/fxShaders.js';
 
-/** Soft blurred 3D street diorama for the Rift lobby and pre-auth stage */
-export function BlurredArenaDiorama() {
+/** Crisp atmospheric 3D Hangar Diorama (Factory-inspired industrial bay for AuthGate & unified Lobby) */
+export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: number; lookZ?: number }) {
   const { camera } = useThree();
-  const skyMat = useMemo(() => createSkyMaterial('#0c1022', '#2b2a58'), []);
-  const woodMaps = getPbrMaps('woodPlanks', '#8f623d', 3, 2);
-  const floorMaps = getPbrMaps('asphalt', '#49525e', 8, 8);
-  const roofMaps = getPbrMaps('metalCrate', '#47505c', 3, 1);
+  const skyMat = useMemo(() => createSkyMaterial('#0f172a', '#334155'), []);
+  const brickMaps = getPbrMaps('brickWall', '#7c3f32', 4, 2);
+  const floorMaps = getPbrMaps('concrete', '#55606e', 10, 10);
+  const metalMaps = getPbrMaps('metalCrate', '#384152', 3, 2);
 
   useEffect(() => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 2.1, -12);
+      camera.lookAt(0, lookY, lookZ);
     }
-  }, [camera]);
+  }, [camera, lookY, lookZ]);
 
   useFrame((state) => {
     skyMat.uniforms.uTime.value = state.clock.elapsedTime;
-    if (camera && typeof camera.lookAt === 'function') {
-      camera.position.x = Math.sin(state.clock.elapsedTime * 0.14) * 0.5;
-      camera.lookAt(0, 2.1, -12);
-    }
   });
 
   return (
     <>
-      <SceneEnvironment intensity={0.85} />
-      <fogExp2 attach="fog" args={['#181c34', 0.034]} />
+      <SceneEnvironment intensity={0.95} />
+      <fogExp2 attach="fog" args={['#141b2d', 0.032]} />
       <mesh material={skyMat}>
         <sphereGeometry args={[120, 24, 16]} />
       </mesh>
-      <hemisphereLight args={['#7dd3fc', '#1e293b', 1.1]} />
-      <directionalLight position={[14, 22, 10]} intensity={1.8} color="#fde68a" />
+      <hemisphereLight args={['#93c5fd', '#1e293b', 1.1]} />
+      <directionalLight position={[12, 20, 12]} intensity={1.9} color="#fff7ed" />
 
-      {/* Volumetric Hangar Floor Pedestal */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} receiveShadow>
-        <planeGeometry args={[50, 50]} />
-        <meshStandardMaterial color="#3c4450" map={floorMaps?.map} normalMap={floorMaps?.normalMap} roughness={0.88} />
-      </mesh>
-      <mesh position={[0, -0.44, -2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.15, 2.35, 36]} />
-        <meshBasicMaterial color="#a855f7" transparent opacity={0.42} />
-      </mesh>
-      <mesh position={[0, -0.44, -2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.65, 1.76, 36]} />
-        <meshBasicMaterial color="#22d3ee" transparent opacity={0.35} />
+      {/* Industrial Concrete Hangar Deck */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, -4]} receiveShadow>
+        <planeGeometry args={[56, 56]} />
+        <meshStandardMaterial color="#475569" map={floorMaps?.map} normalMap={floorMaps?.normalMap} roughness={0.86} />
       </mesh>
 
-      {/* Left & Right Warm-Lit Wooden Street Facades */}
-      <group position={[-5.2, 3.0, -9]}>
-        <mesh>
-          <boxGeometry args={[4, 7.5, 14]} />
-          <meshStandardMaterial color="#91633d" map={woodMaps?.map} bumpMap={woodMaps?.bumpMap} roughness={0.85} />
+      {/* Left & Right Brick Industrial Warehouse Bays */}
+      <group position={[-6.2, 3.8, -9]}>
+        <mesh receiveShadow>
+          <boxGeometry args={[4, 9, 18]} />
+          <meshStandardMaterial color="#804032" map={brickMaps?.map} normalMap={brickMaps?.normalMap} roughness={0.85} />
         </mesh>
-        <mesh position={[0.4, 3.85, 0]}>
-          <boxGeometry args={[4.8, 0.35, 14.5]} />
-          <meshStandardMaterial color="#424a54" map={roofMaps?.map} roughness={0.65} />
+        <mesh position={[2.08, -0.4, 1]}>
+          <boxGeometry args={[0.16, 4.4, 5.2]} />
+          <meshStandardMaterial color="#475569" map={metalMaps?.map} metalness={0.62} roughness={0.42} />
         </mesh>
-        <mesh position={[2.1, -0.2, 1]}>
-          <boxGeometry args={[0.15, 2.2, 2.8]} />
-          <meshStandardMaterial color="#f59e0b" emissive="#fb923c" emissiveIntensity={1.4} />
+        <mesh position={[2.1, 2.6, 1]}>
+          <boxGeometry args={[0.14, 1.3, 4.8]} />
+          <meshStandardMaterial color="#38bdf8" emissive="#22d3ee" emissiveIntensity={1.1} />
         </mesh>
-        <pointLight position={[2.8, 0.4, 2]} color="#ff9d3b" intensity={24} distance={16} />
+        <pointLight position={[3.2, 1.4, 1]} color="#22d3ee" intensity={18} distance={15} />
       </group>
 
-      <group position={[5.2, 3.0, -9.5]}>
-        <mesh>
-          <boxGeometry args={[4, 7.5, 14]} />
-          <meshStandardMaterial color="#7d5434" map={woodMaps?.map} bumpMap={woodMaps?.bumpMap} roughness={0.85} />
+      <group position={[6.2, 3.8, -9]}>
+        <mesh receiveShadow>
+          <boxGeometry args={[4, 9, 18]} />
+          <meshStandardMaterial color="#73392d" map={brickMaps?.map} normalMap={brickMaps?.normalMap} roughness={0.85} />
         </mesh>
-        <mesh position={[-2.1, -0.1, 1.5]}>
-          <boxGeometry args={[0.15, 2.0, 2.5]} />
-          <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={1.3} />
+        <mesh position={[-2.08, -0.4, 1]}>
+          <boxGeometry args={[0.16, 4.4, 5.2]} />
+          <meshStandardMaterial color="#475569" map={metalMaps?.map} metalness={0.62} roughness={0.42} />
         </mesh>
-        <pointLight position={[-2.8, 0.6, 1]} color="#fb923c" intensity={22} distance={16} />
+        <mesh position={[-2.1, 2.6, 1]}>
+          <boxGeometry args={[0.14, 1.3, 4.8]} />
+          <meshStandardMaterial color="#a855f7" emissive="#a855f7" emissiveIntensity={1.0} />
+        </mesh>
+        <pointLight position={[-3.2, 1.4, 1]} color="#a855f7" intensity={16} distance={15} />
       </group>
 
-      {/* Far Street Archway + Cyan Beacon Contrast */}
-      <group position={[0, 1.8, -16]}>
+      {/* Background Overhead Steel Gantry + Horizon Beacon */}
+      <group position={[0, 4.8, -14]}>
         <mesh>
-          <boxGeometry args={[10, 5.2, 2.5]} />
-          <meshStandardMaterial color="#334155" roughness={0.85} />
+          <boxGeometry args={[16, 0.75, 1.2]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.78} roughness={0.34} />
         </mesh>
-        <pointLight position={[0, 1.5, 3]} color="#38bdf8" intensity={18} distance={14} />
+        <mesh position={[0, -3.2, -3]}>
+          <boxGeometry args={[12, 5.6, 2.2]} />
+          <meshStandardMaterial color="#273244" map={metalMaps?.map} roughness={0.7} />
+        </mesh>
+        <pointLight position={[0, 1.2, 2]} color="#38bdf8" intensity={16} distance={16} />
       </group>
     </>
   );
@@ -100,7 +96,7 @@ interface LobbyBackdropProps {
   showcaseSlot?: ActiveSlot;
 }
 
-/** Foreground sharp 3D Hero Operator for Lobby Screen (paired over BlurredArenaDiorama) */
+/** Single-Canvas Unified RIFT Lobby Scene: Industrial Background Diorama + Sharp Operator Pedestal */
 export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyBackdropProps) {
   const { camera } = useThree();
   const displayName = user.clanTag ? `[${user.clanTag}] ${user.username}` : user.username ?? undefined;
@@ -108,13 +104,13 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   useEffect(() => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.02, 0);
+      camera.lookAt(0, 1.04, 0);
     }
   }, [camera]);
 
   useFrame((state) => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.02, 0);
+      camera.lookAt(0, 1.04, 0);
     }
     if (groupRef.current) {
       groupRef.current.rotation.y = -0.22 + Math.sin(state.clock.elapsedTime * 0.45) * 0.08;
@@ -123,11 +119,10 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   return (
     <>
-      <SceneEnvironment intensity={1.15} />
-      <ambientLight intensity={0.78} />
-      <directionalLight position={[2.8, 4.8, 4.6]} intensity={2.15} color="#fff7ed" castShadow />
+      <BlurredArenaDiorama lookY={1.04} lookZ={0} />
+      <directionalLight position={[2.8, 4.8, 4.6]} intensity={2.2} color="#fff7ed" castShadow />
       <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.45} color="#22d3ee" />
-      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.2} color="#a855f7" />
+      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.25} color="#a855f7" />
 
       <group ref={groupRef} position={[0, 0, 0]}>
         <mesh position={[0, -0.035, 0]} receiveShadow>
@@ -136,7 +131,7 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
         </mesh>
         <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.69, 0.73, 36]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.75} />
+          <meshBasicMaterial color="#22d3ee" transparent opacity={0.78} />
         </mesh>
         <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.84, 0.87, 36]} />

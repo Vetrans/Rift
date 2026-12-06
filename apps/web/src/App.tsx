@@ -34,6 +34,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [showPauseSettings, setShowPauseSettings] = useState(false);
   const [lastWeapon, setLastWeapon] = useState<WeaponId>(() => readStoredWeapon());
+  const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [killfeed, setKillfeed] = useState<Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>>([]);
   const [hud, setHud] = useState<MatchHudState>({
     hp: 100,
@@ -108,6 +109,7 @@ export function App() {
         }));
       }),
       netClient.on('party_state', (p) => setParty(p)),
+      netClient.on('error', ({ message }) => setLobbyError(message)),
       netClient.on('killfeed', (k) => setKillfeed((prev) => [...prev.slice(-10), { id: Date.now() + Math.random(), ...k }]))
     ];
     void netClient.connect().catch(() => {});
@@ -173,6 +175,7 @@ export function App() {
         <MatchHud
           room={matchRoom}
           hud={hud}
+          lastWeapon={lastWeapon}
           killfeed={killfeed}
           paused={paused}
           onResume={() => setPaused(false)}
@@ -205,6 +208,8 @@ export function App() {
       privateRoom={privateRoom}
       party={party}
       lastWeapon={lastWeapon}
+      lobbyError={lobbyError}
+      onDismissError={() => setLobbyError(null)}
       onSignOut={handleSignOut}
       onUserUpdated={setUser}
       onJoinMatch={(room) => setActiveMatch(room)}

@@ -92,6 +92,7 @@ export interface NetEventMap {
   lobby_state: LobbyRoomSummary;
   left_room: undefined;
   match_joined: LobbyRoomSummary;
+  error: { message: string };
   spawned: { weaponId: WeaponId; nadesLeft: number };
   snapshot: SnapshotPacket;
   hit: { attackerHash: number; damage: number; isHeadshot: boolean };
@@ -110,6 +111,7 @@ export interface NetCallbacks {
   onLobbyState?: (room: LobbyRoomSummary) => void;
   onLeftRoom?: () => void;
   onMatchJoined?: (room: LobbyRoomSummary) => void;
+  onError?: (err: NetEventMap['error']) => void;
   onSpawned?: (data: NetEventMap['spawned']) => void;
   onSnapshot?: (snap: SnapshotPacket) => void;
   onHit?: (evt: NetEventMap['hit']) => void;
@@ -250,6 +252,12 @@ export class GameNetClient {
       case 'left_room': {
         this.callbacks.onLeftRoom?.();
         this.emit('left_room', undefined);
+        break;
+      }
+      case 'error': {
+        const err = { message: String(msg.message ?? 'Server error') };
+        this.callbacks.onError?.(err);
+        this.emit('error', err);
         break;
       }
       case 'match_joined': {

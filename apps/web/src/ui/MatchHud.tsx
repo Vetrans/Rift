@@ -25,11 +25,18 @@ export interface MatchHudState {
   teamScores?: [number, number];
   reloadProgress?: number;
   nearbyNades?: NearbyNadeIndicator[];
+  fps?: number;
+  pointerLocked?: boolean;
+  crosshairSpreadPx?: number;
+  lastHit?: { headshot: boolean; at: number };
+  recentlyDamaged?: boolean;
+  eliminatedBy?: { killer: string; headshot: boolean; weaponCode: number };
 }
 
 interface MatchHudProps {
   room: LobbyRoomSummary;
   hud: MatchHudState;
+  lastWeapon?: WeaponId;
   killfeed: Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>;
   paused: boolean;
   onResume: () => void;
@@ -45,6 +52,7 @@ const SLIDE_STREAK_ANGLES = [0, 15, 32, 50, 68, 86, 104, 122, 140, 158, 176, 195
 export function MatchHud({
   room,
   hud,
+  lastWeapon = 'ar',
   killfeed,
   paused,
   onResume,
@@ -63,6 +71,9 @@ export function MatchHud({
       if (e.code === kb.scoreboard) {
         e.preventDefault();
         setShowScoreboard(true);
+      } else if (e.code === 'Space' && !hud.alive && !paused) {
+        e.preventDefault();
+        onSelectClass(lastWeapon);
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -74,13 +85,14 @@ export function MatchHud({
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
     };
-  }, [settings.keybinds]);
+  }, [settings.keybinds, hud.alive, paused, lastWeapon, onSelectClass]);
 
   const remainingSec = Math.max(0, Math.floor(hud.matchRemainingSec ?? room.matchRemainingSec));
   const scores = hud.teamScores ?? room.teamScores;
   const mins = Math.floor(remainingSec / 60);
   const secs = String(remainingSec % 60).padStart(2, '0');
   const ch = settings.crosshair;
+  const dynamicGap = ch.spacing + (ch.staticCrosshair ? 0 : hud.crosshairSpreadPx ?? 0);
   const reloading = (hud.reloadProgress ?? 0) > 0 && hud.activeSlot === 0;
   const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && !reloading;
   const nearbyNades = hud.nearbyNades ?? [];
@@ -88,6 +100,16 @@ export function MatchHud({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 select-none text-white">
+      {/* Top-Left Live FPS Telemetry when enabled */}
+      {settings.general.showFpsPing && (
+        <div
+          data-testid="fps-counter"
+          className="fixed left-4 top-3 rounded border border-white/10 bg-[#060914]/75 px-3 py-1 font-mono text-[11px] font-bold text-cyan-300 backdrop-blur-md"
+        >
+          {hud.fps ?? 60} FPS
+        </div>
+      )}
+
       {/* Smooth Radial Slide Speed Streaks along Screen Edges */}
       {hud.alive && hud.sliding && !paused && (
         <div
@@ -110,6 +132,15 @@ export function MatchHud({
         </div>
       )}
 
+      {/* Damage Flash Vignette */}
+      {hud.alive && hud.recentlyDamaged && (
+        <div
+          data-testid="damage-vignette"
+          className="fixed inset-0"
+          style={{ background: 'radial-gradient(circle, transparent 42%, rgba(220,38,38,0.42) 100%)' }}
+        />
+      )}
+
       {/* Incoming Frag Grenade Red Danger Vignette & Directional Warning Indicators */}
       {hud.alive && nearbyNades.length > 0 && (
         <>
@@ -129,14 +160,9 @@ export function MatchHud({
                 key={n.id}
                 data-testid="nade-warning-indicator"
                 className="absolute"
-                style={{
-                  transform: `rotate(${n.angleRad}rad) translateY(-108px)`
-                }}
+                style={{ transform: `rotate(${n.angleRad}rad) translateY(-108px)` }}
               >
-                <div
-                  className="flex flex-col items-center gap-0.5"
-                  style={{ transform: `rotate(${-n.angleRad}rad)` }}
-                >
+                <div className="flex flex-col items-center gap-0.5" style={{ transform: `rotate(${-n.angleRad}rad)` }}>
                   <div className="flex h-8 w-8 animate-pulse items-center justify-center rounded-full border-2 border-rose-400 bg-rose-600/85 shadow-lg shadow-rose-600/60">
                     <span className="text-[11px] font-black text-white">!</span>
                   </div>
@@ -154,9 +180,7 @@ export function MatchHud({
       {sniperScoped && (
         <div
           className="fixed inset-0 z-10 flex items-center justify-center"
-          style={{
-            background: 'radial-gradient(circle, transparent 28%, rgba(0,0,0,0.96) 38%)'
-          }}
+          style={{ background: 'radial-gradient(circle, transparent 28%, rgba(0,0,0,0.96) 38%)' }}
         >
           <div className="h-[1px] w-screen bg-black/80" />
           <div className="absolute h-screen w-[1px] bg-black/80" />
@@ -164,7 +188,7 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Dynamic Crosshair */}
+      {/* Dynamic Crosshair + Diagonal Hitmarker */}
       {hud.alive && !paused && !sniperScoped && (
         <div className="fixed inset-0 flex items-center justify-center">
           <div className="relative">
@@ -179,10 +203,10 @@ export function MatchHud({
               />
             )}
             {[
-              { left: -(ch.spacing + ch.length), top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
-              { left: ch.spacing, top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
-              { left: -ch.thickness / 2, top: -(ch.spacing + ch.length), width: ch.thickness, height: ch.length },
-              { left: -ch.thickness / 2, top: ch.spacing, width: ch.thickness, height: ch.length }
+              { left: -(dynamicGap + ch.length), top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
+              { left: dynamicGap, top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
+              { left: -ch.thickness / 2, top: -(dynamicGap + ch.length), width: ch.thickness, height: ch.length },
+              { left: -ch.thickness / 2, top: dynamicGap, width: ch.thickness, height: ch.length }
             ].map((bar, idx) => (
               <div
                 key={idx}
@@ -195,7 +219,26 @@ export function MatchHud({
                 }}
               />
             ))}
+
+            {hud.lastHit && (
+              <div data-testid="hitmarker" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+                {[45, 135, 225, 315].map((deg) => (
+                  <div
+                    key={deg}
+                    className={`absolute left-1/2 top-1/2 h-[2px] origin-left ${hud.lastHit?.headshot ? 'w-3.5 bg-rose-400' : 'w-2.5 bg-white'}`}
+                    style={{ transform: `rotate(${deg}deg) translateX(6px)` }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
+        </div>
+      )}
+
+      {/* Click to Lock Aim Hint */}
+      {hud.alive && !paused && hud.pointerLocked === false && (
+        <div className="fixed left-1/2 top-20 -translate-x-1/2 rounded-full border border-cyan-400/30 bg-[#060914]/80 px-4 py-1 text-[11px] font-bold tracking-wider text-cyan-200 backdrop-blur-md">
+          Click anywhere to lock aim · [Esc] Pause
         </div>
       )}
 
@@ -223,7 +266,7 @@ export function MatchHud({
         ))}
       </div>
 
-      {/* Bottom-Left Keybind Hint & Tactical Armor/HP Module */}
+      {/* Bottom-Left Keybind Hint & Tactical HP Module */}
       <div className="fixed bottom-4 left-4 space-y-2">
         <div className="text-[11px] font-medium text-slate-300/80">[1] Primary · [3] Knife · [4/G] Frag · [R] Reload · [Shift] Slide</div>
         <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#070a0f]/75 px-4 py-2.5 backdrop-blur-xl">
@@ -292,17 +335,33 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Spawn / Respawn Class Selector */}
+      {/* Spawn / Respawn Class Selector w/ Eliminated Banner & [Space] Quick Deploy */}
       {!hud.alive && !paused && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          {hud.eliminatedBy && (
+            <div
+              data-testid="eliminated-banner"
+              className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/15 px-5 py-2 text-center"
+            >
+              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-rose-300">Eliminated By</div>
+              <div className="text-lg font-black text-white">
+                {hud.eliminatedBy.killer}{' '}
+                {hud.eliminatedBy.headshot && <span className="ml-1 text-xs font-black text-amber-400">[HS]</span>}
+              </div>
+            </div>
+          )}
           <h2 className="mb-1 text-2xl font-black tracking-[0.2em]">DEPLOY LOADOUT</h2>
-          <p className="mb-6 text-xs font-semibold uppercase tracking-widest text-cyan-300">Standard Issue: Combat Knife + 2 Frag Nades</p>
+          <p className="mb-6 text-xs font-semibold uppercase tracking-widest text-cyan-300">
+            Standard Issue: Combat Knife + 2 Frag Nades · [Space] Quick Deploy
+          </p>
           <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             {WEAPON_LIST.map((w) => (
               <button
                 key={w.id}
                 onClick={() => onSelectClass(w.id)}
-                className="flex flex-col items-start rounded-lg border border-white/10 bg-[#0b0f17]/95 p-4 text-left transition hover:border-cyan-400 hover:bg-cyan-500/15"
+                className={`flex flex-col items-start rounded-lg border p-4 text-left transition hover:border-cyan-400 hover:bg-cyan-500/15 ${
+                  w.id === lastWeapon ? 'border-cyan-400/60 bg-cyan-500/10' : 'border-white/10 bg-[#0b0f17]/95'
+                }`}
               >
                 <div className="text-base font-black text-white">{w.name}</div>
                 <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-300">

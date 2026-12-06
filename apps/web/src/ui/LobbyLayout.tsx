@@ -12,7 +12,7 @@ import { Canvas } from '@react-three/fiber';
 import { Copy, Settings, Shield, Users } from 'lucide-react';
 import { useState } from 'react';
 import * as THREE from 'three';
-import { BlurredArenaDiorama, LobbyBackdrop } from '../game/LobbyBackdrop.js';
+import { LobbyBackdrop } from '../game/LobbyBackdrop.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from '../game/netClient.js';
 import { soundEngine } from '../lib/audio.js';
 import { AccountModal } from './AccountModal.js';
@@ -26,6 +26,8 @@ interface LobbyLayoutProps {
   privateRoom: LobbyRoomSummary | null;
   party: PartyState | null;
   lastWeapon?: WeaponId;
+  lobbyError?: string | null;
+  onDismissError?: () => void;
   onSignOut: () => void;
   onUserUpdated: (user: PublicUserDTO) => void;
   onJoinMatch: (room: LobbyRoomSummary) => void;
@@ -38,6 +40,8 @@ export function LobbyLayout({
   privateRoom,
   party,
   lastWeapon = 'ar',
+  lobbyError,
+  onDismissError,
   onSignOut,
   onUserUpdated,
   onJoinMatch: _onJoinMatch,
@@ -63,34 +67,24 @@ export function LobbyLayout({
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#05070e] text-slate-100">
-      {/* Fullscreen 3D Rift Diorama + Illuminated Operator Stage */}
+      {/* Single Unified 3D RIFT Hangar Stage + Illuminated Operator */}
       {!privateRoom && (
         <>
-          <div className="pointer-events-none absolute inset-0 z-0 scale-105 opacity-95 blur-[4px]">
-            <Canvas
-              dpr={[1, 1.25]}
-              gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
-              camera={{ position: [0, 1.5, 2], fov: 62 }}
-            >
-              <BlurredArenaDiorama />
-            </Canvas>
-          </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_22%,rgba(5,7,14,0.9)_100%)]" />
           <div className="pointer-events-none absolute inset-0 z-0">
             <Canvas
               shadows
               dpr={[1, 1.5]}
               gl={{
-                alpha: true,
                 antialias: true,
                 toneMapping: THREE.ACESFilmicToneMapping,
                 toneMappingExposure: 1.15
               }}
-              camera={{ position: [0.04, 1.12, 2.78], fov: 40 }}
+              camera={{ position: [0.04, 1.12, 2.78], fov: 42 }}
             >
               <LobbyBackdrop user={user} showcaseWeapon={lastWeapon} showcaseSlot={0} />
             </Canvas>
           </div>
+          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_32%,rgba(5,7,14,0.78)_100%)]" />
         </>
       )}
 
@@ -148,6 +142,21 @@ export function LobbyLayout({
           </button>
         </div>
       </header>
+
+      {/* Dismissible Lobby / Server Error Banner */}
+      {lobbyError && (
+        <div
+          role="alert"
+          className="relative z-20 mx-auto mt-3 flex w-full max-w-md items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/90 px-4 py-2.5 text-xs font-semibold text-rose-100 shadow-lg"
+        >
+          <span>{lobbyError}</span>
+          {onDismissError && (
+            <button onClick={onDismissError} className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-bold hover:bg-rose-500/40">
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 overflow-y-auto p-6">

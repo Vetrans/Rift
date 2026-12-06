@@ -38,9 +38,10 @@ describe('RIFT full UI flows & interactive button tests', () => {
     expect(screen.queryByText(/play as guest/i)).toBeNull();
   });
 
-  it('displays last-used character loadout without lobby weapon switcher buttons and tests all lobby header/dock buttons', () => {
+  it('displays last-used character loadout without lobby weapon switcher buttons and tests all lobby header/dock/error buttons', () => {
     const sendSpy = vi.spyOn(netClient, 'sendJson').mockImplementation(() => {});
     const onSignOut = vi.fn();
+    const onDismissError = vi.fn();
 
     render(
       <LobbyLayout
@@ -49,11 +50,18 @@ describe('RIFT full UI flows & interactive button tests', () => {
         privateRoom={null}
         party={{ code: 'PRT1', leaderId: 'u1', locked: false, memberIds: ['u1'] }}
         lastWeapon="sniper"
+        lobbyError="Lobby not found"
+        onDismissError={onDismissError}
         onSignOut={onSignOut}
         onUserUpdated={() => {}}
         onJoinMatch={() => {}}
       />
     );
+
+    // Dismissible lobby error alert
+    expect(screen.getByRole('alert').textContent).toContain('Lobby not found');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onDismissError).toHaveBeenCalledTimes(1);
 
     // No weapon/tool showcase bar in Lobby!
     expect(screen.queryByRole('button', { name: 'AR' })).toBeNull();
@@ -82,6 +90,9 @@ describe('RIFT full UI flows & interactive button tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Rishi00100/i }));
     expect(screen.getByText(/Stats for Rishi00100/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    expect(screen.getByRole('button', { name: 'Confirm Permanent Delete' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     const codeInput = screen.getByPlaceholderText('ROOM CODE');
@@ -172,7 +183,7 @@ describe('RIFT full UI flows & interactive button tests', () => {
     expect(onLeaveRoom).toHaveBeenCalledTimes(1);
   });
 
-  it('renders MatchHud spawn selector, slide speed lines, incoming nade warnings, scoreboard, and pause menu buttons', () => {
+  it('renders MatchHud spawn selector, [Space] deploy, eliminated banner, hitmarker, damage vignette, FPS counter, slide lines, nade warnings, scoreboard, and pause menu', () => {
     const onSelect = vi.fn();
     const onResume = vi.fn();
     const onOpenSettings = vi.fn();
@@ -211,7 +222,20 @@ describe('RIFT full UI flows & interactive button tests', () => {
     const { rerender } = render(
       <MatchHud
         room={baseRoom}
-        hud={{ hp: 100, maxHp: 100, ammo: 30, maxAmmo: 30, nadesLeft: 2, weaponId: 'ar', activeSlot: 0, alive: false, sliding: false, ads: false }}
+        lastWeapon="shotgun"
+        hud={{
+          hp: 0,
+          maxHp: 100,
+          ammo: 0,
+          maxAmmo: 30,
+          nadesLeft: 2,
+          weaponId: 'ar',
+          activeSlot: 0,
+          alive: false,
+          sliding: false,
+          ads: false,
+          eliminatedBy: { killer: 'ShadowSniper', headshot: true, weaponCode: 2 }
+        }}
         killfeed={[]}
         paused={false}
         onResume={onResume}
@@ -221,19 +245,24 @@ describe('RIFT full UI flows & interactive button tests', () => {
       />
     );
 
+    expect(screen.getByTestId('eliminated-banner').textContent).toContain('ShadowSniper');
+    fireEvent.keyDown(window, { code: 'Space' });
+    expect(onSelect).toHaveBeenCalledWith('shotgun');
+
     fireEvent.click(screen.getAllByText('Assault Rifle').at(-1)!);
     fireEvent.click(screen.getByText('SMG'));
     fireEvent.click(screen.getByText('Sniper Rifle'));
     fireEvent.click(screen.getByText('Shotgun'));
-    expect(onSelect).toHaveBeenNthCalledWith(1, 'ar');
-    expect(onSelect).toHaveBeenNthCalledWith(2, 'smg');
-    expect(onSelect).toHaveBeenNthCalledWith(3, 'sniper');
-    expect(onSelect).toHaveBeenNthCalledWith(4, 'shotgun');
+    expect(onSelect).toHaveBeenCalledWith('ar');
+    expect(onSelect).toHaveBeenCalledWith('smg');
+    expect(onSelect).toHaveBeenCalledWith('sniper');
+    expect(onSelect).toHaveBeenCalledWith('shotgun');
 
-    // Active gameplay with slide speed lines + incoming frag nade warning
+    // Active gameplay with slide speed lines + incoming frag nade warning + hitmarker + damage vignette + FPS counter
     rerender(
       <MatchHud
         room={baseRoom}
+        lastWeapon="shotgun"
         hud={{
           hp: 82,
           maxHp: 100,
@@ -245,6 +274,10 @@ describe('RIFT full UI flows & interactive button tests', () => {
           alive: true,
           sliding: true,
           ads: false,
+          fps: 118,
+          pointerLocked: false,
+          recentlyDamaged: true,
+          lastHit: { headshot: true, at: performance.now() },
           nearbyNades: [{ id: 9, distance: 4.2, angleRad: 0.5 }]
         }}
         killfeed={[]}
@@ -256,10 +289,14 @@ describe('RIFT full UI flows & interactive button tests', () => {
       />
     );
 
+    expect(screen.getByTestId('fps-counter').textContent).toContain('118 FPS');
+    expect(screen.getByTestId('hitmarker')).toBeTruthy();
+    expect(screen.getByTestId('damage-vignette')).toBeTruthy();
     expect(screen.getByTestId('slide-speed-lines')).toBeTruthy();
     expect(screen.getByTestId('nade-danger-vignette')).toBeTruthy();
     expect(screen.getByTestId('nade-warning-indicator')).toBeTruthy();
     expect(screen.getByText('FRAG 4m')).toBeTruthy();
+    expect(screen.getByText(/Click anywhere to lock aim/i)).toBeTruthy();
 
     // Tab opens & closes scoreboard
     fireEvent.keyDown(window, { code: 'Tab' });

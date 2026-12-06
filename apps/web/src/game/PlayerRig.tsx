@@ -48,6 +48,8 @@ interface PlayerRigProps {
   skinId?: string;
   username?: string;
   idleSpin?: boolean;
+  isEnemy?: boolean;
+  outlineMode?: 'red' | 'orange' | 'purple' | 'off';
   /** Mutable target updated on every binary snapshot for jitter-free 60+fps interpolation */
   interpTargetRef?: React.MutableRefObject<RemoteInterpTarget | undefined>;
 }
@@ -73,6 +75,8 @@ export function PlayerRig({
   skinId = 'default_matte',
   username,
   idleSpin = false,
+  isEnemy = false,
+  outlineMode = 'red',
   interpTargetRef
 }: PlayerRigProps) {
   const rootRef = useRef<THREE.Group>(null);
@@ -99,7 +103,18 @@ export function PlayerRig({
   const satinMaps = getPbrMaps('satinFabric', '#333b44', 1, 1);
   const camoMaps = getPbrMaps('camoCloth', '#5b6647', 1, 1);
 
-  const accentHex = team === 0 ? '#22d3ee' : team === 1 ? '#fb7185' : '#38bdf8';
+  const accentHex =
+    isEnemy && outlineMode !== 'off'
+      ? outlineMode === 'orange'
+        ? '#f97316'
+        : outlineMode === 'purple'
+          ? '#a855f7'
+          : '#fb7185'
+      : team === 0
+        ? '#22d3ee'
+        : team === 1
+          ? '#fb7185'
+          : '#38bdf8';
 
   const skinColor = archetype === 'ghost' ? '#e1b194' : archetype === 'assassin' ? '#d8a686' : '#cf9b7a';
   const hairColor = archetype === 'assassin' ? '#4a3525' : archetype === 'ghost' ? '#4e3727' : '#261e19';
@@ -243,6 +258,13 @@ export function PlayerRig({
 
   return (
     <group ref={rootRef} position={position} rotation={[0, yaw, 0]}>
+      {/* Anchored Ground Contact Shadow + Subtle IFF Halo */}
+      {!idleSpin && (
+        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.42, 18]} />
+          <meshBasicMaterial color={isEnemy && outlineMode !== 'off' ? accentHex : '#05070e'} transparent opacity={isEnemy && outlineMode !== 'off' ? 0.34 : 0.36} depthWrite={false} />
+        </mesh>
+      )}
       <group ref={bodyRootRef}>
         <group ref={torsoRef}>
           {/* Sculpted Hips / Pelvis */}

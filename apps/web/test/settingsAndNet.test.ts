@@ -76,16 +76,25 @@ describe('settings store, client-side prediction buffer, and left_room handling'
     expect(reconciled.pos.z).toBeLessThan(0);
   });
 
-  it('emits left_room event and callback when server acknowledges leave_room', () => {
+  it('emits left_room and error events cleanly from WS messages', () => {
     const client = new GameNetClient();
     const onLeftCb = vi.fn();
     const onLeftEvent = vi.fn();
-    client.setCallbacks({ onLeftRoom: onLeftCb });
-    const unsub = client.on('left_room', onLeftEvent);
+    const onErrCb = vi.fn();
+    const onErrEvent = vi.fn();
+    client.setCallbacks({ onLeftRoom: onLeftCb, onError: onErrCb });
+    const unsubLeft = client.on('left_room', onLeftEvent);
+    const unsubErr = client.on('error', onErrEvent);
 
-    (client as unknown as { handleJson: (m: Record<string, unknown>) => void }).handleJson({ type: 'left_room' });
+    const handle = (client as unknown as { handleJson: (m: Record<string, unknown>) => void }).handleJson.bind(client);
+    handle({ type: 'left_room' });
+    handle({ type: 'error', message: 'Lobby not found' });
+
     expect(onLeftCb).toHaveBeenCalledTimes(1);
     expect(onLeftEvent).toHaveBeenCalledTimes(1);
-    unsub();
+    expect(onErrCb).toHaveBeenCalledWith({ message: 'Lobby not found' });
+    expect(onErrEvent).toHaveBeenCalledWith({ message: 'Lobby not found' });
+    unsubLeft();
+    unsubErr();
   });
 });

@@ -226,7 +226,6 @@ export function FirstPersonArms({
         : weaponId === 'shotgun'
           ? '#1e222a'
           : '#384136';
-  const sleeveMaps = getPbrMaps('satinFabric', sleeveColor, 1, 1);
   const armSign = leftHanded ? -1 : 1;
   const isTux = weaponId === 'sniper';
   const isBareForearm = weaponId === 'smg';
@@ -243,7 +242,6 @@ export function FirstPersonArms({
           radiusA={0.052}
           radiusB={0.036}
           color={sleeveColor}
-          normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
         />
         {isTux && (
           <ArmSegment
@@ -274,7 +272,6 @@ export function FirstPersonArms({
         radiusA={0.054}
         radiusB={0.037}
         color={sleeveColor}
-        normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
       />
       {isTux && (
         <ArmSegment
@@ -293,7 +290,6 @@ export function FirstPersonArms({
         radiusA={0.052}
         radiusB={0.036}
         color={sleeveColor}
-        normalMap={isBareForearm ? undefined : sleeveMaps?.normalMap}
       />
       {isTux && (
         <ArmSegment
@@ -492,14 +488,12 @@ export function WeaponMesh({
   const matReceiver = {
     color: '#252b34',
     roughness: 0.34,
-    metalness: 0.78,
-    normalMap: gripMaps?.normalMap
+    metalness: 0.78
   };
   const matDarkPolymer = {
     color: '#13171d',
     roughness: 0.76,
-    metalness: 0.16,
-    normalMap: gripMaps?.normalMap
+    metalness: 0.16
   };
   const matBarrelSteel = { color: '#475569', metalness: 0.9, roughness: 0.22 };
 
