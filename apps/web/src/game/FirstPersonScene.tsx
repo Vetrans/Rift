@@ -21,7 +21,7 @@ import { useSettingsStore } from '../lib/settingsStore.js';
 import { MapRenderer } from './maps/MapRenderer.js';
 import { PredictionBuffer, netClient, type LobbyRoomSummary } from './netClient.js';
 import { PlayerRig } from './PlayerRig.js';
-import { WeaponMesh } from './weapons/WeaponModels.js';
+import { FirstPersonArms, WeaponMesh } from './weapons/WeaponModels.js';
 
 interface TracerLine {
   id: number;
@@ -70,6 +70,7 @@ function MatchWorld({
   const [grenades, setGrenades] = useState<SnapshotPacket['grenades']>([]);
   const [tracers, setTracers] = useState<TracerLine[]>([]);
   const [sprays, setSprays] = useState<SprayDecal[]>([]);
+  const [muzzleFlash, setMuzzleFlash] = useState(false);
 
   const keysRef = useRef<Set<string>>(new Set());
   const yawRef = useRef(0);
@@ -105,6 +106,7 @@ function MatchWorld({
   });
   const viewmodelRef = useRef<THREE.Group>(null);
   const lastHudSyncRef = useRef(0);
+  const muzzleFlashUntilRef = useRef(0);
 
   const tryShootGun = () => {
     const p = localStateRef.current;
@@ -116,6 +118,8 @@ function MatchWorld({
     if (now - lastShotAtRef.current < intervalMs) return;
     if (!room.modifiers.infiniteAmmo && p.ammo <= 0) return;
     lastShotAtRef.current = now;
+    muzzleFlashUntilRef.current = now + 55;
+    setMuzzleFlash(true);
     netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
     soundEngine.playShot(spec.id);
     recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
@@ -359,8 +363,11 @@ function MatchWorld({
       viewmodelRef.current.rotateX(recoilRef.current);
     }
 
-    // Expire tracers
+    // Expire tracers & muzzle flash
     const nowPerf = performance.now();
+    if (muzzleFlash && nowPerf > muzzleFlashUntilRef.current) {
+      setMuzzleFlash(false);
+    }
     if (tracers.some((t) => t.expiresAt <= nowPerf)) {
       setTracers((prev) => prev.filter((t) => t.expiresAt > nowPerf));
     }
@@ -396,7 +403,7 @@ function MatchWorld({
     <>
       <MapRenderer mapId={room.mapId} />
 
-      {/* First-person weapon viewmodel */}
+      {/* First-person weapon viewmodel + tactical operator arms */}
       {localStateRef.current.alive && !hideViewmodelForSniperScope && (
         <group ref={viewmodelRef}>
           <WeaponMesh
@@ -404,6 +411,11 @@ function MatchWorld({
             activeSlot={activeSlotRef.current}
             skinId={myEquippedSkins[localStateRef.current.weaponId]}
             sightColor={settings.video.sightColor}
+            muzzleFlash={muzzleFlash}
+          />
+          <FirstPersonArms
+            activeSlot={activeSlotRef.current}
+            leftHanded={settings.general.leftHanded}
           />
         </group>
       )}
@@ -464,7 +476,7 @@ function MatchWorld({
       ))}
 
       <EffectComposer>
-        <Bloom intensity={0.35} luminanceThreshold={0.85} mipmapBlur />
+        <Bloom intensity={0.45} luminanceThreshold={0.85} mipmapBlur />
       </EffectComposer>
     </>
   );
@@ -477,7 +489,12 @@ export function FirstPersonScene(props: FirstPersonSceneProps) {
       <Canvas
         shadows
         dpr={[1, Math.min(1.5, settings.video.resolutionScale)]}
-        gl={{ antialias: settings.video.antiAliasing, powerPreference: 'high-performance' }}
+        gl={{
+          antialias: settings.video.antiAliasing,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.12
+        }}
         camera={{ fov: settings.video.fov, near: 0.08, far: 400 }}
       >
         <MatchWorld {...props} />

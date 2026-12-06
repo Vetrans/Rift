@@ -1,17 +1,20 @@
 import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
+  WEAPON_LIST,
   type GameMode,
   type InventoryItemDTO,
   type MapId,
   type MatchModifiers,
-  type PublicUserDTO
+  type PublicUserDTO,
+  type WeaponId
 } from '@deadshot-oss/shared';
 import { Canvas } from '@react-three/fiber';
 import { Coins, Copy, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import * as THREE from 'three';
+import { LobbyBackdrop } from '../game/LobbyBackdrop.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from '../game/netClient.js';
-import { PlayerRig } from '../game/PlayerRig.js';
 import { api, type ChallengeGroup } from '../lib/api.js';
 import { soundEngine } from '../lib/audio.js';
 import { AccountModal } from './AccountModal.js';
@@ -59,6 +62,7 @@ export function LobbyLayout({
   const [localChallenges, setLocalChallenges] = useState<ChallengeGroup[]>(challenges);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [showcaseWeapon, setShowcaseWeapon] = useState<WeaponId>('ar');
 
   useEffect(() => {
     setLocalChallenges(challenges);
@@ -82,19 +86,20 @@ export function LobbyLayout({
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white">
-      {/* Blurred 3D Backdrop Showcase */}
+      {/* 3D Tactical Armory Bay Backdrop */}
       {nav === 'play' && !privateRoom && (
-        <div className="pointer-events-none absolute inset-0 z-0 opacity-90">
-          <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 1.45, 3.6], fov: 42 }}>
-            <ambientLight intensity={0.7} />
-            <directionalLight position={[4, 6, 4]} intensity={1.3} castShadow />
-            <PlayerRig
-              position={[0, -0.8, 0]}
-              weaponId="ar"
-              skinId={user.equippedSkins.ar}
-              username={user.clanTag ? `[${user.clanTag}] ${user.username}` : user.username ?? undefined}
-              idleSpin
-            />
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <Canvas
+            shadows
+            dpr={[1, 1.5]}
+            gl={{
+              antialias: true,
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.15
+            }}
+            camera={{ position: [0, 0.52, 3.25], fov: 40 }}
+          >
+            <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
           </Canvas>
         </div>
       )}
@@ -243,6 +248,22 @@ export function LobbyLayout({
               </form>
 
               <div className="mx-auto flex flex-col items-center gap-2.5">
+                <div className="flex gap-1.5 rounded-lg border border-white/10 bg-black/55 p-1 backdrop-blur-md">
+                  {WEAPON_LIST.map((w) => (
+                    <button
+                      key={w.id}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setShowcaseWeapon(w.id);
+                      }}
+                      className={`rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                        showcaseWeapon === w.id ? 'bg-sky-500 text-white' : 'text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {w.id}
+                    </button>
+                  ))}
+                </div>
                 <button
                   onClick={() => {
                     soundEngine.playUiClick();
