@@ -9,7 +9,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=@deadshot-oss/server & npm run dev --workspace=@deadshot-oss/web",
+    "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspace=@deadshot-oss/shared && npm run build --workspace=@deadshot-oss/server && npm run build --workspace=@deadshot-oss/web",
     "test": "npm test --workspace=@deadshot-oss/shared && npm test --workspace=@deadshot-oss/server && npm test --workspace=@deadshot-oss/web",
     "typecheck": "npm run typecheck --workspace=@deadshot-oss/shared && npm run typecheck --workspace=@deadshot-oss/server && npm run typecheck --workspace=@deadshot-oss/web"
