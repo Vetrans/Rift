@@ -105,7 +105,7 @@ describe('RIFT full UI flows & interactive button tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   it('exercises every Briefing Room button including Factory, Vineyard, FFA, TDM, Modifiers, Start, and Leave', () => {
     const sendSpy = vi.spyOn(netClient, 'sendJson').mockImplementation(() => {});

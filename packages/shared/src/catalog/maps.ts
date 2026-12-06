@@ -1,4 +1,5 @@
 import type { AABBCollider, MapDef, MapId } from '../types.js';
+import { BLENDER_MAP_OVERRIDES } from './blenderOverrides.js';
 
 function box(
   id: string,
@@ -193,3 +194,16 @@ export const MAPS: Record<MapId, MapDef> = {
     }
   }
 };
+
+for (const id of Object.keys(MAPS) as MapId[]) {
+  const ov = BLENDER_MAP_OVERRIDES[id];
+  if (!ov) continue;
+  if (ov.colliders && ov.colliders.length > 0) {
+    MAPS[id].colliders = ov.colliders;
+  }
+  if (ov.spawns) {
+    if (ov.spawns.alpha?.length) MAPS[id].spawns.alpha = ov.spawns.alpha;
+    if (ov.spawns.bravo?.length) MAPS[id].spawns.bravo = ov.spawns.bravo;
+    if (ov.spawns.ffa?.length) MAPS[id].spawns.ffa = ov.spawns.ffa;
+  }
+}

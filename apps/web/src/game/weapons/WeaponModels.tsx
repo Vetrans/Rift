@@ -2,6 +2,7 @@ import { SKINS, WEAR_ROUGHNESS, type ActiveSlot, type WeaponId, type WearTier } 
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { getPbrMaps } from '../materials/pbrTextures.js';
+import { GlbWeaponMesh, WithBlenderFallback, resolveMeleeAsset, resolveWeaponAsset, useAssetManifest } from '../assets/blenderAssets.js';
 
 export interface WeaponAppearance {
   primaryColor: string;
@@ -309,6 +310,7 @@ interface WeaponMeshProps {
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
   skinId: string;
+  meleeId?: string;
   wear?: WearTier;
   sightColor?: string;
   muzzleFlash?: boolean;
@@ -318,11 +320,17 @@ interface WeaponMeshProps {
 export function WeaponMesh({
   weaponId,
   activeSlot,
+  skinId,
+  meleeId = 'knife',
+  wear = 'flawless',
   sightColor = '#ff3333',
   muzzleFlash = false,
   reloadProgress = 0
 }: WeaponMeshProps) {
+  const manifest = useAssetManifest();
   const gripMaps = getPbrMaps('carbon', '#161a21', 2, 2);
+  const appearance = buildWeaponAppearance(skinId, wear);
+  const receiverTint = skinId.startsWith('default_') || skinId === 'default_matte' ? '#252b34' : appearance.primaryColor;
 
   // Magazine & bolt animations during reload (0..1)
   const magDrop =
@@ -435,7 +443,8 @@ export function WeaponMesh({
   );
 
   if (activeSlot === 1) {
-    return (
+    const meleeGlb = resolveMeleeAsset(manifest, meleeId);
+    const proceduralKnife = (
       <group>
         {/* Sculpted Tactical Handle */}
         <mesh position={[0, -0.014, -0.07]} rotation={[Math.PI / 2, 0, 0]} castShadow>
@@ -456,10 +465,18 @@ export function WeaponMesh({
         </mesh>
       </group>
     );
+    return meleeGlb ? (
+      <WithBlenderFallback fallback={proceduralKnife}>
+        <GlbWeaponMesh url={meleeGlb} />
+      </WithBlenderFallback>
+    ) : (
+      proceduralKnife
+    );
   }
 
   if (activeSlot === 2) {
-    return (
+    const fragGlb = resolveMeleeAsset(manifest, 'frag');
+    const proceduralFrag = (
       <group>
         <mesh position={[0, -0.02, -0.1]} castShadow>
           <sphereGeometry args={[0.056, 20, 18]} />
@@ -483,12 +500,45 @@ export function WeaponMesh({
         </mesh>
       </group>
     );
+    return fragGlb ? (
+      <WithBlenderFallback fallback={proceduralFrag}>
+        <GlbWeaponMesh url={fragGlb} />
+      </WithBlenderFallback>
+    ) : (
+      proceduralFrag
+    );
+  }
+
+  const weaponAsset = resolveWeaponAsset(manifest, weaponId, skinId);
+  if (weaponAsset.glbUrl) {
+    return (
+      <WithBlenderFallback
+        fallback={
+          <group>
+            <MuzzleFlash active={muzzleFlash} weaponId={weaponId} />
+            <mesh geometry={arReceiverGeo}>
+              <meshStandardMaterial color={receiverTint} roughness={0.34} metalness={0.78} />
+            </mesh>
+          </group>
+        }
+      >
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId={weaponId} />
+          <GlbWeaponMesh
+            url={weaponAsset.glbUrl}
+            skinTextureUrl={weaponAsset.skinTextureUrl}
+            magDrop={magDrop}
+            boltKick={boltKick}
+          />
+        </group>
+      </WithBlenderFallback>
+    );
   }
 
   const matReceiver = {
-    color: '#252b34',
-    roughness: 0.34,
-    metalness: 0.78
+    color: receiverTint,
+    roughness: appearance.roughness,
+    metalness: appearance.metalness
   };
   const matDarkPolymer = {
     color: '#13171d',

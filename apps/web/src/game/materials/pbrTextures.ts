@@ -28,7 +28,9 @@ const cache = new Map<string, MapPair>();
 let softParticleTex: THREE.CanvasTexture | null = null;
 
 function createCanvas(size = 256): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) {
+    return null;
+  }
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;

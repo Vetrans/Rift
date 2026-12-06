@@ -1,8 +1,15 @@
 import type { ActiveSlot, WeaponId } from '@rift/shared';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  GlbCharacterMesh,
+  WithBlenderFallback,
+  resolveCharacterAsset,
+  useAssetManifest,
+  type CharacterAnimState
+} from './assets/blenderAssets.js';
 import { getPbrMaps } from './materials/pbrTextures.js';
 import { WeaponMesh } from './weapons/WeaponModels.js';
 
@@ -100,6 +107,9 @@ export function PlayerRig({
   });
 
   const archetype = getCharacterForWeapon(weaponId);
+  const manifest = useAssetManifest();
+  const characterGlbUrl = resolveCharacterAsset(manifest, weaponId, archetype);
+  const [glbAnimState, setGlbAnimState] = useState<CharacterAnimState>('idle');
   const satinMaps = getPbrMaps('satinFabric', '#333b44', 1, 1);
   const camoMaps = getPbrMaps('camoCloth', '#5b6647', 1, 1);
 
@@ -213,6 +223,12 @@ export function PlayerRig({
     s.crouchBlend += ((tCrouching ? 1 : 0) - s.crouchBlend) * blendAlpha;
 
     const horizSpeed = Math.hypot(tvx, tvz);
+    if (characterGlbUrl) {
+      const nextState: CharacterAnimState = tSliding ? 'slide' : tCrouching ? 'crouch' : horizSpeed > 0.35 ? 'walk' : 'idle';
+      if (nextState !== glbAnimState) {
+        setGlbAnimState(nextState);
+      }
+    }
     if (horizSpeed > 0.2 && !tSliding) {
       s.stridePhase += dt * (4.5 + horizSpeed * 0.85);
     }
@@ -256,16 +272,8 @@ export function PlayerRig({
 
   const sW = palette.shoulderScale;
 
-  return (
-    <group ref={rootRef} position={position} rotation={[0, yaw, 0]}>
-      {/* Anchored Ground Contact Shadow + Subtle IFF Halo */}
-      {!idleSpin && (
-        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.42, 18]} />
-          <meshBasicMaterial color={isEnemy && outlineMode !== 'off' ? accentHex : '#05070e'} transparent opacity={isEnemy && outlineMode !== 'off' ? 0.34 : 0.36} depthWrite={false} />
-        </mesh>
-      )}
-      <group ref={bodyRootRef}>
+  const proceduralBody = (
+    <group ref={bodyRootRef}>
         <group ref={torsoRef}>
           {/* Sculpted Hips / Pelvis */}
           <mesh position={[0, 0.86, 0]} castShadow receiveShadow>
@@ -544,6 +552,24 @@ export function PlayerRig({
           </mesh>
         </group>
       </group>
+  );
+
+  return (
+    <group ref={rootRef} position={position} rotation={[0, yaw, 0]}>
+      {/* Anchored Ground Contact Shadow + Subtle IFF Halo */}
+      {!idleSpin && (
+        <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.42, 18]} />
+          <meshBasicMaterial color={isEnemy && outlineMode !== 'off' ? accentHex : '#05070e'} transparent opacity={isEnemy && outlineMode !== 'off' ? 0.34 : 0.36} depthWrite={false} />
+        </mesh>
+      )}
+      {characterGlbUrl ? (
+        <WithBlenderFallback fallback={proceduralBody}>
+          <GlbCharacterMesh url={characterGlbUrl} animState={glbAnimState} />
+        </WithBlenderFallback>
+      ) : (
+        proceduralBody
+      )}
 
       {username && !idleSpin && (
         <Html position={[0, 2.08, 0]} center distanceFactor={14}>

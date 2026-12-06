@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "sync:assets": "node scripts/sync-blender-assets.mjs",
     "build": "npm run build --workspace=@rift/shared && npm run build --workspace=@rift/server && npm run build --workspace=@rift/web",
     "test": "npm test --workspace=@rift/shared && npm test --workspace=@rift/server && npm test --workspace=@rift/web",
     "typecheck": "npm run typecheck --workspace=@rift/shared && npm run typecheck --workspace=@rift/server && npm run typecheck --workspace=@rift/web"

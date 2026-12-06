@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '@rift/shared';
 import { computeNearbyNadeIndicators } from '../src/game/FirstPersonScene.js';
+import {
+  resolveCharacterAsset,
+  resolveMapAsset,
+  resolveMeleeAsset,
+  resolveWeaponAsset,
+  type BlenderAssetManifest
+} from '../src/game/assets/blenderAssets.js';
 import { getMapRenderBoxes } from '../src/game/maps/MapRenderer.js';
 import { getCharacterForWeapon } from '../src/game/PlayerRig.js';
 import { buildWeaponAppearance } from '../src/game/weapons/WeaponModels.js';
+import { buildBoxGlb, extractMapDataFromGlb } from '../../../scripts/sync-blender-assets.mjs';
 
 describe('3D scene builders, gun-linked operators, nade radar, and Factory/Vineyard maps', () => {
   it('maps skinId and wear tier to distinct PBR roughness and color values', () => {
@@ -56,5 +64,66 @@ describe('3D scene builders, gun-linked operators, nade radar, and Factory/Viney
     expect(indicators[0].angleRad).toBeCloseTo(0, 2);
     expect(indicators[1].angleRad).toBeCloseTo(Math.PI / 2, 2);
     expect(indicators[2].angleRad).toBeCloseTo(-Math.PI / 2, 2);
+  });
+
+  it('resolves Blender GLB models and skin PNG overrides with exact priority order', () => {
+    const mockManifest: BlenderAssetManifest = {
+      version: 1,
+      generatedAt: '',
+      weapons: {
+        ar: '/assets/models/weapons/ar.glb',
+        ar_neon_ar: '/assets/models/weapons/ar_neon_ar.glb'
+      },
+      melee: {
+        knife: '/assets/models/melee/knife.glb',
+        frag: '/assets/models/melee/frag.glb'
+      },
+      characters: {
+        assassin: '/assets/models/characters/assassin.glb'
+      },
+      maps: {
+        factory: '/assets/models/maps/factory.glb'
+      },
+      skins: {
+        neon_ar: '/assets/textures/skins/neon_ar.png'
+      }
+    };
+
+    expect(resolveWeaponAsset(mockManifest, 'ar', 'neon_ar')).toEqual({
+      glbUrl: '/assets/models/weapons/ar_neon_ar.glb',
+      skinTextureUrl: '/assets/textures/skins/neon_ar.png'
+    });
+    expect(resolveWeaponAsset(mockManifest, 'ar', 'default_ar').glbUrl).toBe('/assets/models/weapons/ar.glb');
+    expect(resolveMeleeAsset(mockManifest, 'knife')).toBe('/assets/models/melee/knife.glb');
+    expect(resolveMeleeAsset(mockManifest, 'frag')).toBe('/assets/models/melee/frag.glb');
+    expect(resolveCharacterAsset(mockManifest, 'sniper', 'assassin')).toBe('/assets/models/characters/assassin.glb');
+    expect(resolveMapAsset(mockManifest, 'factory')).toBe('/assets/models/maps/factory.glb');
+    expect(resolveMapAsset(mockManifest, 'vineyard')).toBeUndefined();
+  });
+
+  it('extracts COL_* box and ramp colliders accurately from a Blender binary GLB buffer', () => {
+    const glb = buildBoxGlb([
+      { name: 'COL_brick_north_wall', min: [-12, 0, -20], max: [12, 6, -18] },
+      { name: 'COL_ramp_+x_west', min: [-8, 0, -2], max: [-2, 3, 2] },
+      { name: 'Visual_Floor_Mesh', min: [-40, -1, -40], max: [40, 0, 40] }
+    ]);
+
+    const { colliders } = extractMapDataFromGlb(glb);
+    expect(colliders).toHaveLength(2);
+    expect(colliders[0]).toMatchObject({
+      id: 'col_brick_north_wall',
+      kind: 'box',
+      material: 'brick',
+      min: { x: -12, y: 0, z: -20 },
+      max: { x: 12, y: 6, z: -18 }
+    });
+    expect(colliders[1]).toMatchObject({
+      id: 'col_ramp_+x_west',
+      kind: 'ramp',
+      rampDir: '+x',
+      material: 'concrete',
+      min: { x: -8, y: 0, z: -2 },
+      max: { x: -2, y: 3, z: 2 }
+    });
   });
 });

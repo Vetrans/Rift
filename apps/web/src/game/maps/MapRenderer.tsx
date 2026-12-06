@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SceneEnvironment } from '../environments/SceneEnvironment.js';
+import { GlbMapMesh, WithBlenderFallback, resolveMapAsset, useAssetManifest } from '../assets/blenderAssets.js';
 import { getPbrMaps, getSoftParticleTexture, type TextureKind } from '../materials/pbrTextures.js';
 import { createSkyMaterial } from '../shaders/fxShaders.js';
 
@@ -659,6 +660,8 @@ function AmbientParticles({ mapId }: { mapId: MapId }) {
 
 export function MapRenderer({ mapId }: { mapId: MapId }) {
   const map = MAPS[mapId];
+  const manifest = useAssetManifest();
+  const mapGlbUrl = resolveMapAsset(manifest, mapId);
   const boxes = useMemo(() => getMapRenderBoxes(mapId), [mapId]);
   const skyMat = useMemo(() => createSkyMaterial(map.skyTop, map.skyBottom), [map.skyTop, map.skyBottom]);
 
@@ -702,26 +705,40 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
         color={mapId === 'vineyard' ? '#bfdbfe' : '#e0f2fe'}
       />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[map.size.width + 24, map.size.depth + 24]} />
-        <meshStandardMaterial
-          color={floorHex}
-          map={floorMaps?.map}
-          normalMap={floorMaps?.normalMap}
-          roughness={0.86}
-          metalness={0.04}
-        />
-      </mesh>
+      {(() => {
+        const proceduralArena = (
+          <>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+              <planeGeometry args={[map.size.width + 24, map.size.depth + 24]} />
+              <meshStandardMaterial
+                color={floorHex}
+                map={floorMaps?.map}
+                normalMap={floorMaps?.normalMap}
+                roughness={0.86}
+                metalness={0.04}
+              />
+            </mesh>
 
-      {boxes.map((b) =>
-        b.kind === 'ramp' ? (
-          <RampMesh key={b.id} desc={b} mapId={mapId} />
+            {boxes.map((b) =>
+              b.kind === 'ramp' ? (
+                <RampMesh key={b.id} desc={b} mapId={mapId} />
+              ) : (
+                <DetailedBlock key={b.id} b={b} mapId={mapId} />
+              )
+            )}
+
+            <ArenaArchitecturalProps mapId={mapId} />
+          </>
+        );
+
+        return mapGlbUrl ? (
+          <WithBlenderFallback fallback={proceduralArena}>
+            <GlbMapMesh url={mapGlbUrl} />
+          </WithBlenderFallback>
         ) : (
-          <DetailedBlock key={b.id} b={b} mapId={mapId} />
-        )
-      )}
-
-      <ArenaArchitecturalProps mapId={mapId} />
+          proceduralArena
+        );
+      })()}
       <AmbientParticles mapId={mapId} />
     </group>
   );

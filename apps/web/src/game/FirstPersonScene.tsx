@@ -22,6 +22,7 @@ import { MapRenderer } from './maps/MapRenderer.js';
 import { PredictionBuffer, netClient, type LobbyRoomSummary } from './netClient.js';
 import { PlayerRig, type RemoteInterpTarget } from './PlayerRig.js';
 import { FirstPersonArms, MuzzleFlash, WeaponMesh } from './weapons/WeaponModels.js';
+import { GlbWeaponMesh, WithBlenderFallback, resolveMeleeAsset, useAssetManifest } from './assets/blenderAssets.js';
 
 interface TracerLine {
   id: number;
@@ -190,6 +191,8 @@ function SculptedFragGrenade({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const beaconMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const manifest = useAssetManifest();
+  const fragGlb = resolveMeleeAsset(manifest, 'frag');
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
@@ -210,8 +213,8 @@ function SculptedFragGrenade({
     }
   });
 
-  return (
-    <group ref={groupRef} position={[initialPos.x, initialPos.y, initialPos.z]}>
+  const proceduralBody = (
+    <>
       <mesh castShadow>
         <sphereGeometry args={[0.14, 14, 14]} />
         <meshStandardMaterial color="#3f4d36" roughness={0.62} metalness={0.22} />
@@ -224,6 +227,18 @@ function SculptedFragGrenade({
         <boxGeometry args={[0.025, 0.12, 0.04]} />
         <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.25} />
       </mesh>
+    </>
+  );
+
+  return (
+    <group ref={groupRef} position={[initialPos.x, initialPos.y, initialPos.z]}>
+      {fragGlb ? (
+        <WithBlenderFallback fallback={proceduralBody}>
+          <GlbWeaponMesh url={fragGlb} />
+        </WithBlenderFallback>
+      ) : (
+        proceduralBody
+      )}
       <mesh position={[0, 0.21, 0]}>
         <sphereGeometry args={[0.055, 10, 10]} />
         <meshStandardMaterial ref={beaconMatRef} color="#ef4444" emissive="#ff2a2a" emissiveIntensity={2.4} />
