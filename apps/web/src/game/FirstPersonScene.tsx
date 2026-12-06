@@ -4,7 +4,6 @@ import {
   getPlayerEyeHeight,
   stepPlayerPhysics,
   type ActiveSlot,
-  type MapId,
   type PlayerInputFrame,
   type PlayerSimState,
   type SnapshotPacket,
@@ -28,12 +27,6 @@ interface TracerLine {
   from: Vec3;
   to: Vec3;
   expiresAt: number;
-}
-
-interface SprayDecal {
-  id: number;
-  pos: Vec3;
-  color: string;
 }
 
 interface ShellCasing {
@@ -67,6 +60,9 @@ interface FirstPersonSceneProps {
     alive: boolean;
     sliding: boolean;
     ads: boolean;
+    matchRemainingSec?: number;
+    teamScores?: [number, number];
+    reloadProgress?: number;
   }) => void;
 }
 
@@ -83,10 +79,10 @@ function MatchWorld({
   const [remotePlayers, setRemotePlayers] = useState<SnapshotPacket['players']>([]);
   const [grenades, setGrenades] = useState<SnapshotPacket['grenades']>([]);
   const [tracers, setTracers] = useState<TracerLine[]>([]);
-  const [sprays, setSprays] = useState<SprayDecal[]>([]);
   const [muzzleFlash, setMuzzleFlash] = useState(false);
   const [casings, setCasings] = useState<ShellCasing[]>([]);
   const [impacts, setImpacts] = useState<BulletImpact[]>([]);
+  const [reloadProgress, setReloadProgress] = useState(0);
 
   const keysRef = useRef<Set<string>>(new Set());
   const yawRef = useRef(0);
@@ -124,6 +120,23 @@ function MatchWorld({
   const viewmodelRef = useRef<THREE.Group>(null);
   const lastHudSyncRef = useRef(0);
   const muzzleFlashUntilRef = useRef(0);
+  const reloadStartRef = useRef(0);
+  const reloadDurationRef = useRef(0);
+  const prevServerReloadingRef = useRef(false);
+  const smoothEyeYRef = useRef(1.62);
+  const smoothSlideRollRef = useRef(0);
+  const matchRemainingSecRef = useRef(room.matchRemainingSec);
+  const teamScoresRef = useRef<[number, number]>(room.teamScores);
+
+  const startReloadAnim = (weaponId: WeaponId) => {
+    const spec = WEAPONS[weaponId];
+    const mult =
+      room.modifiers.reloadSpeed === 'instant' ? 0.05 : room.modifiers.reloadSpeed === 'fast' ? 0.6 : 1.0;
+    reloadStartRef.current = performance.now();
+    reloadDurationRef.current = Math.max(120, spec.reloadSec * mult * 1000);
+    adsRef.current = false;
+    soundEngine.playReload();
+  };
 
   const tryShootGun = () => {
     const p = localStateRef.current;
@@ -132,6 +145,7 @@ function MatchWorld({
     const fireRateMult = room.modifiers.fireRateMult === 'very_fast' ? 1.8 : room.modifiers.fireRateMult === 'fast' ? 1.35 : 1.0;
     const intervalMs = 60_000 / (spec.rpm * fireRateMult);
     const now = performance.now();
+    if (reloadDurationRef.current > 0 && now < reloadStartRef.current + reloadDurationRef.current) return;
     if (now - lastShotAtRef.current < intervalMs) return;
     if (!room.modifiers.infiniteAmmo && p.ammo <= 0) return;
     lastShotAtRef.current = now;
@@ -167,6 +181,12 @@ function MatchWorld({
     soundEngine.playShot(spec.id);
     recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
     pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
+    if (!room.modifiers.infiniteAmmo) {
+      p.ammo = Math.max(0, p.ammo - 1);
+      if (p.ammo === 0) {
+        startReloadAnim(spec.id);
+      }
+    }
   };
 
   // Pointer lock & mouse/keyboard listeners
@@ -244,14 +264,12 @@ function MatchWorld({
       else if (e.code === kb.frag || e.code === kb.fragAlt) {
         if (activeSlotRef.current !== 2) activeSlotRef.current = 2;
         else if (localStateRef.current.nadesLeft > 0) netClient.sendJson({ type: 'throw_nade' });
-      } else if (e.code === kb.reload) {
-        soundEngine.playReload();
-        netClient.sendJson({ type: 'reload' });
-      } else if (e.code === kb.spray && localStateRef.current.alive) {
-        setSprays((prev) => [
-          ...prev.slice(-15),
-          { id: Date.now(), pos: { ...localStateRef.current.pos, y: 0.02 }, color: '#38bdf8' }
-        ]);
+      } else if (e.code === kb.reload && localStateRef.current.alive) {
+        const p = localStateRef.current;
+        if (p.ammo < WEAPONS[p.weaponId].magSize && reloadDurationRef.current === 0) {
+          startReloadAnim(p.weaponId);
+          netClient.sendJson({ type: 'reload' });
+        }
       }
     };
 
@@ -277,7 +295,7 @@ function MatchWorld({
       window.removeEventListener('keyup', onKeyUp);
       dom.removeEventListener('contextmenu', onCtx);
     };
-  }, [gl.domElement, paused, settings, room.modifiers.fireRateMult, room.modifiers.infiniteAmmo]);
+  }, [gl.domElement, paused, settings, room.modifiers.fireRateMult, room.modifiers.infiniteAmmo, room.modifiers.reloadSpeed]);
 
   // Network snapshot & match event subscriptions
   useEffect(() => {
@@ -286,11 +304,29 @@ function MatchWorld({
         activeSlotRef.current = 0;
         adsRef.current = false;
         recoilRef.current = 0;
+        reloadStartRef.current = 0;
+        reloadDurationRef.current = 0;
+        prevServerReloadingRef.current = false;
+        smoothEyeYRef.current = 1.62;
+        smoothSlideRollRef.current = 0;
+        setReloadProgress(0);
         predRef.current.clear();
       }),
       netClient.on('snapshot', (snap) => {
+        if (snap.matchRemainingSec !== undefined) matchRemainingSecRef.current = snap.matchRemainingSec;
+        if (snap.teamScores !== undefined) teamScoresRef.current = snap.teamScores;
         const mine = snap.players.find((p) => p.idHash === myIdHash);
         if (mine) {
+          const isReloading = Boolean(mine.flags & 32);
+          if (isReloading && !prevServerReloadingRef.current && reloadDurationRef.current === 0) {
+            startReloadAnim(mine.weaponId);
+          } else if (!isReloading && prevServerReloadingRef.current) {
+            reloadDurationRef.current = 0;
+            reloadStartRef.current = 0;
+            setReloadProgress(0);
+          }
+          prevServerReloadingRef.current = isReloading;
+
           const authState: PlayerSimState = {
             ...localStateRef.current,
             pos: mine.pos,
@@ -379,24 +415,45 @@ function MatchWorld({
       }
     }
 
-    // Camera sync & smooth ADS FOV
+    // Camera sync, smooth crouch/slide transition, camera roll & FOV rush
     const p = localStateRef.current;
-    const eyeY = getPlayerEyeHeight(p);
-    camera.position.set(p.pos.x, p.pos.y + eyeY, p.pos.z);
+    const nowPerf = performance.now();
+    const targetEyeY = getPlayerEyeHeight(p);
+    smoothEyeYRef.current += (targetEyeY - smoothEyeYRef.current) * Math.min(1, dt * 15);
+    smoothSlideRollRef.current += ((p.sliding ? 1 : 0) - smoothSlideRollRef.current) * Math.min(1, dt * 14);
+    const slideAmt = smoothSlideRollRef.current;
+
+    let currentReloadProg = 0;
+    if (reloadDurationRef.current > 0) {
+      const elapsed = nowPerf - reloadStartRef.current;
+      if (elapsed >= reloadDurationRef.current) {
+        reloadDurationRef.current = 0;
+        currentReloadProg = 0;
+      } else {
+        currentReloadProg = Math.max(0, Math.min(1, elapsed / reloadDurationRef.current));
+      }
+      setReloadProgress(currentReloadProg);
+    } else if (reloadProgress > 0) {
+      setReloadProgress(0);
+    }
+
+    camera.position.set(p.pos.x, p.pos.y + smoothEyeYRef.current, p.pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yawRef.current;
     camera.rotation.x = pitchRef.current;
+    camera.rotation.z = -0.105 * slideAmt;
 
     const persp = camera as THREE.PerspectiveCamera;
-    const targetFov = adsRef.current && activeSlotRef.current === 0 ? WEAPONS[p.weaponId].adsFov : settings.video.fov;
+    const isScopedAds = adsRef.current && activeSlotRef.current === 0 && currentReloadProg === 0;
+    const targetFov = isScopedAds ? WEAPONS[p.weaponId].adsFov : settings.video.fov + slideAmt * 6.5;
     if (Math.abs(persp.fov - targetFov) > 0.05) {
       persp.fov += (targetFov - persp.fov) * Math.min(1, dt * 14);
       persp.updateProjectionMatrix();
     }
 
-    // Viewmodel positioning attached to camera w/ smooth ADS lerp to center optic sight
+    // Viewmodel positioning attached to camera w/ smooth ADS, slide cant & reload animation
     recoilRef.current = Math.max(0, recoilRef.current - dt * 0.65);
-    const targetAds = adsRef.current && activeSlotRef.current === 0 ? 1 : 0;
+    const targetAds = isScopedAds ? 1 : 0;
     adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * 16);
     const adsBlend = adsBlendRef.current;
 
@@ -406,18 +463,19 @@ function MatchWorld({
       const swayAmp = (1 - adsBlend * 0.85) * (moveSpeed > 1 ? 0.009 : 0.0012);
       const swayX = Math.sin(state.clock.elapsedTime * 6.5) * swayAmp;
       const swayY = Math.abs(Math.cos(state.clock.elapsedTime * 6.5)) * swayAmp;
+      const reloadCurve = Math.sin(currentReloadProg * Math.PI);
 
       viewmodelRef.current.position.copy(camera.position);
       viewmodelRef.current.rotation.copy(camera.rotation);
-      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX);
-      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY);
+      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX - handSign * 0.04 * slideAmt);
+      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY - 0.04 * slideAmt - 0.065 * reloadCurve);
       viewmodelRef.current.translateZ(-0.38 * (1 - adsBlend) - 0.22 * adsBlend + recoilRef.current * 0.45);
       viewmodelRef.current.rotateY(handSign * 0.055 * (1 - adsBlend));
-      viewmodelRef.current.rotateX(recoilRef.current);
+      viewmodelRef.current.rotateZ(-0.28 * slideAmt * (1 - adsBlend) + handSign * 0.42 * reloadCurve);
+      viewmodelRef.current.rotateX(recoilRef.current - 0.22 * reloadCurve);
     }
 
     // Expire tracers, muzzle flash, tumbling brass casings & wall impacts
-    const nowPerf = performance.now();
     if (muzzleFlash && nowPerf > muzzleFlashUntilRef.current) {
       setMuzzleFlash(false);
     }
@@ -453,7 +511,10 @@ function MatchWorld({
         activeSlot: activeSlotRef.current,
         alive: p.alive,
         sliding: p.sliding,
-        ads: adsRef.current
+        ads: adsRef.current,
+        matchRemainingSec: matchRemainingSecRef.current,
+        teamScores: teamScoresRef.current,
+        reloadProgress: currentReloadProg
       });
     }
   });
@@ -480,10 +541,12 @@ function MatchWorld({
             skinId={myEquippedSkins[localStateRef.current.weaponId]}
             sightColor={settings.video.sightColor}
             muzzleFlash={muzzleFlash}
+            reloadProgress={reloadProgress}
           />
           <FirstPersonArms
             activeSlot={activeSlotRef.current}
             leftHanded={settings.general.leftHanded}
+            reloadProgress={reloadProgress}
           />
         </group>
       )}
@@ -506,7 +569,8 @@ function MatchWorld({
             username={meta?.username}
             isEnemy={isEnemy}
             outlineMode={settings.video.enemyOutline}
-            crouching={Boolean(rp.flags & 2) || Boolean(rp.flags & 4)}
+            crouching={Boolean(rp.flags & 2)}
+            sliding={Boolean(rp.flags & 4)}
           />
         );
       })}
@@ -548,14 +612,6 @@ function MatchWorld({
         <mesh key={im.id} position={[im.pos.x, im.pos.y, im.pos.z]}>
           <sphereGeometry args={[0.045, 6, 6]} />
           <meshBasicMaterial color="#1f2937" />
-        </mesh>
-      ))}
-
-      {/* Floor Spray Decals */}
-      {sprays.map((sp) => (
-        <mesh key={sp.id} position={[sp.pos.x, sp.pos.y, sp.pos.z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.3, 0.75, 16]} />
-          <meshBasicMaterial color={sp.color} transparent opacity={0.8} side={THREE.DoubleSide} />
         </mesh>
       ))}
 

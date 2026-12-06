@@ -1,4 +1,4 @@
-import type { PublicUserDTO, WeaponId } from '@deadshot-oss/shared';
+import type { ActiveSlot, PublicUserDTO, WeaponId } from '@deadshot-oss/shared';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -39,9 +39,14 @@ export function BlurredArenaDiorama() {
       <hemisphereLight args={['#7dd3fc', '#1e293b', 1.1]} />
       <directionalLight position={[14, 22, 10]} intensity={1.8} color="#fde68a" />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]}>
+      {/* Volumetric Hangar Floor Pedestal */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} receiveShadow>
         <planeGeometry args={[50, 50]} />
-        <meshStandardMaterial color="#49525e" map={floorMaps?.map} roughness={0.9} />
+        <meshStandardMaterial color="#3c4450" map={floorMaps?.map} normalMap={floorMaps?.normalMap} roughness={0.88} />
+      </mesh>
+      <mesh position={[0, -0.44, -2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[2.2, 2.35, 32]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} />
       </mesh>
 
       {/* Left & Right Warm-Lit Wooden Street Facades */}
@@ -88,10 +93,11 @@ export function BlurredArenaDiorama() {
 interface LobbyBackdropProps {
   user: PublicUserDTO;
   showcaseWeapon: WeaponId;
+  showcaseSlot?: ActiveSlot;
 }
 
 /** Foreground sharp 3D Hero Operator for Lobby Screen (paired over BlurredArenaDiorama) */
-export function LobbyBackdrop({ user, showcaseWeapon }: LobbyBackdropProps) {
+export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyBackdropProps) {
   const { camera } = useThree();
   const displayName = user.clanTag ? `[${user.clanTag}] ${user.username}` : user.username ?? undefined;
   const groupRef = useRef<THREE.Group>(null);
@@ -120,9 +126,18 @@ export function LobbyBackdrop({ user, showcaseWeapon }: LobbyBackdropProps) {
       <directionalLight position={[3.0, 2.2, -2.0]} intensity={0.95} color="#fb923c" />
 
       <group ref={groupRef} position={[0, 0, 0]}>
+        <mesh position={[0, -0.03, 0]} receiveShadow>
+          <cylinderGeometry args={[0.72, 0.84, 0.06, 28]} />
+          <meshStandardMaterial color="#18202c" metalness={0.85} roughness={0.28} />
+        </mesh>
+        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.68, 0.72, 32]} />
+          <meshBasicMaterial color="#38bdf8" transparent opacity={0.65} />
+        </mesh>
         <PlayerRig
           position={[0, 0, 0]}
           weaponId={showcaseWeapon}
+          activeSlot={showcaseSlot}
           skinId={user.equippedSkins[showcaseWeapon]}
           username={displayName}
           idleSpin

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@deadshot-oss/shared';
 import { GameNetClient } from '../src/game/netClient.js';
@@ -24,7 +24,7 @@ const MOCK_USER: PublicUserDTO = {
   createdAt: new Date().toISOString()
 };
 
-describe('fix-pass web multi-listener netClient, non-host lobby controls, and chat input guard', () => {
+describe('BLACKSITE web netClient listeners, non-host controls, and live HUD timer/reload', () => {
   afterEach(() => cleanup());
 
   it('preserves app-level subscribers when scene-level subscribers mount and unmount', () => {
@@ -35,7 +35,6 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
     const unsubApp = client.on('killfeed', appKillfeed);
     const unsubScene = client.on('snapshot', sceneSnapshot);
 
-    // Simulate internal dispatch
     (client as unknown as { handleJson: (m: Record<string, unknown>) => void }).handleJson({
       type: 'killfeed',
       killer: 'A',
@@ -45,7 +44,6 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
     });
     expect(appKillfeed).toHaveBeenCalledTimes(1);
 
-    // Unmounting scene must not remove app-level listener
     unsubScene();
     (client as unknown as { handleJson: (m: Record<string, unknown>) => void }).handleJson({
       type: 'killfeed',
@@ -58,11 +56,10 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
     unsubApp();
   });
 
-  it('shows Ready button instead of Start for non-host in Private Lobby', () => {
+  it('shows Ready button instead of Start for non-host in Match Briefing Lobby', () => {
     render(
       <LobbyLayout
         user={MOCK_USER}
-        challenges={[]}
         onlineCount={5}
         privateRoom={{
           id: 'r2',
@@ -71,7 +68,7 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
           mode: 'ffa',
           isRanked: false,
           isPublic: false,
-          hostUserId: 'host-u1', // different from MOCK_USER.id ('u2')
+          hostUserId: 'host-u1',
           started: false,
           ended: false,
           matchRemainingSec: 300,
@@ -80,26 +77,25 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
           players: []
         }}
         party={null}
-        partyChat={[]}
         onSignOut={() => {}}
         onUserUpdated={() => {}}
         onJoinMatch={() => {}}
       />
     );
-    expect(screen.queryByText('READY / START')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'START MATCH' })).toBeNull();
     expect(screen.getByRole('button', { name: 'READY' })).toBeTruthy();
   });
 
-  it('submits and closes MatchHud chat on Enter without immediately reopening it', () => {
+  it('displays live snapshot timer + reload progress bar and omits chat/spray UI in MatchHud', () => {
     render(
       <MatchHud
         room={{
           id: 'r1',
           code: 'ABC',
           mapId: 'outpost',
-          mode: 'ffa',
-          isRanked: true,
-          isPublic: true,
+          mode: 'tdm',
+          isRanked: false,
+          isPublic: false,
           hostUserId: null,
           started: true,
           ended: false,
@@ -108,9 +104,22 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
           modifiers: DEFAULT_MATCH_MODIFIERS,
           players: []
         }}
-        hud={{ hp: 100, maxHp: 100, ammo: 30, maxAmmo: 30, nadesLeft: 2, weaponId: 'ar', activeSlot: 0, alive: true, sliding: false, ads: false }}
+        hud={{
+          hp: 100,
+          maxHp: 100,
+          ammo: 0,
+          maxAmmo: 30,
+          nadesLeft: 2,
+          weaponId: 'ar',
+          activeSlot: 0,
+          alive: true,
+          sliding: false,
+          ads: false,
+          matchRemainingSec: 252,
+          teamScores: [9, 4],
+          reloadProgress: 0.45
+        }}
         killfeed={[]}
-        chatLines={[]}
         paused={false}
         onResume={() => {}}
         onLeave={() => {}}
@@ -118,11 +127,10 @@ describe('fix-pass web multi-listener netClient, non-host lobby controls, and ch
         onSelectClass={() => {}}
       />
     );
-    fireEvent.keyDown(window, { code: 'Enter' });
-    const input = screen.getByPlaceholderText('Say something...');
-    fireEvent.change(input, { target: { value: 'gg' } });
-    fireEvent.keyDown(input, { code: 'Enter' });
-    fireEvent.submit(input.closest('form')!);
+
+    expect(screen.getByTestId('match-timer').textContent).toBe('4:12');
+    expect(screen.getByText('RELOADING')).toBeTruthy();
+    expect(screen.queryByText(/Spray/i)).toBeNull();
     expect(screen.queryByPlaceholderText('Say something...')).toBeNull();
   });
 });

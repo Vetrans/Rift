@@ -2,94 +2,81 @@ import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
   WEAPON_LIST,
+  WEAPONS,
+  type ActiveSlot,
   type GameMode,
-  type InventoryItemDTO,
   type MapId,
   type MatchModifiers,
   type PublicUserDTO,
   type WeaponId
 } from '@deadshot-oss/shared';
 import { Canvas } from '@react-three/fiber';
-import { Coins, Copy, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Copy, Crosshair, Settings, Shield, Users } from 'lucide-react';
+import { useState } from 'react';
 import * as THREE from 'three';
 import { BlurredArenaDiorama, LobbyBackdrop } from '../game/LobbyBackdrop.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from '../game/netClient.js';
-import { api, type ChallengeGroup } from '../lib/api.js';
 import { soundEngine } from '../lib/audio.js';
 import { AccountModal } from './AccountModal.js';
 import { FriendsDrawer } from './FriendsDrawer.js';
-import { LeaderboardScreen } from './LeaderboardScreen.js';
-import { LockerScreen } from './LockerScreen.js';
 import { SettingsModal } from './SettingsModal.js';
-import { ShopScreen } from './ShopScreen.js';
 
 interface LobbyLayoutProps {
   user: PublicUserDTO;
-  challenges: ChallengeGroup[];
   onlineCount: number;
   privateRoom: LobbyRoomSummary | null;
   party: PartyState | null;
-  partyChat: Array<{ from: string; text: string }>;
   onSignOut: () => void;
   onUserUpdated: (user: PublicUserDTO) => void;
   onJoinMatch: (room: LobbyRoomSummary) => void;
 }
 
-type NavTab = 'play' | 'shop' | 'locker' | 'leaderboard';
+type ShowcaseOption = WeaponId | 'knife' | 'frag';
+
+const SHOWCASE_ITEMS: Array<{ id: ShowcaseOption; label: string; weaponId: WeaponId; slot: ActiveSlot }> = [
+  { id: 'ar', label: 'AR', weaponId: 'ar', slot: 0 },
+  { id: 'smg', label: 'SMG', weaponId: 'smg', slot: 0 },
+  { id: 'sniper', label: 'SNIPER', weaponId: 'sniper', slot: 0 },
+  { id: 'shotgun', label: 'SHOTGUN', weaponId: 'shotgun', slot: 0 },
+  { id: 'knife', label: 'KNIFE', weaponId: 'ar', slot: 1 },
+  { id: 'frag', label: 'FRAG', weaponId: 'ar', slot: 2 }
+];
 
 export function LobbyLayout({
   user,
-  challenges,
   onlineCount,
   privateRoom,
   party,
-  partyChat,
   onSignOut,
   onUserUpdated,
   onJoinMatch
 }: LobbyLayoutProps) {
-  const [nav, setNav] = useState<NavTab>('play');
-  const [challengePeriod, setChallengePeriod] = useState<'daily' | 'weekly'>('daily');
   const [showSettings, setShowSettings] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [showFriends, setShowFriends] = useState(false);
-  const [showQueueModal, setShowQueueModal] = useState(false);
   const [showMatchSettings, setShowMatchSettings] = useState(false);
-  const [vetoMaps, setVetoMaps] = useState<MapId[]>([]);
-  const [vetoModes, setVetoModes] = useState<GameMode[]>([]);
-  const [lockerItems, setLockerItems] = useState<InventoryItemDTO[]>([]);
-  const [localChallenges, setLocalChallenges] = useState<ChallengeGroup[]>(challenges);
-  const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
-  const [showcaseWeapon, setShowcaseWeapon] = useState<WeaponId>('ar');
+  const [joinCode, setJoinCode] = useState('');
+  const [showcase, setShowcase] = useState<ShowcaseOption>('ar');
 
-  useEffect(() => {
-    setLocalChallenges(challenges);
-  }, [challenges]);
+  const activeShowcase = SHOWCASE_ITEMS.find((i) => i.id === showcase) ?? SHOWCASE_ITEMS[0];
+  const showcaseSpec = activeShowcase.slot === 0 ? WEAPONS[activeShowcase.weaponId] : null;
 
-  useEffect(() => {
-    void api
-      .getLocker()
-      .then((res) => setLockerItems(res.items))
-      .catch(() => {});
-  }, []);
-
-  const activeChallenges = localChallenges.find((c) => c.period === challengePeriod)?.tasks ?? [];
-
-  const sendPartyChat = (e: React.FormEvent) => {
+  const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim()) return;
-    netClient.sendJson({ type: 'party_chat', text: chatInput.trim() });
-    setChatInput('');
+    const clean = joinCode.trim().toUpperCase();
+    if (!clean) return;
+    soundEngine.playUiClick();
+    netClient.sendJson({ type: 'join_lobby', code: clean });
+    setJoinCode('');
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white">
-      {/* 3D Blurred Map Diorama + Sharp Hero Tactical Operator Showcase */}
-      {nav === 'play' && !privateRoom && (
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#06080c] text-slate-100">
+      {/* Fullscreen 3D Safehouse Street Diorama + Illuminated Operator Stage */}
+      {!privateRoom && (
         <>
-          <div className="pointer-events-none absolute inset-0 z-0 blur-[5px] scale-105 opacity-95">
+          <div className="pointer-events-none absolute inset-0 z-0 scale-105 opacity-95 blur-[4px]">
             <Canvas
               dpr={[1, 1.25]}
               gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
@@ -98,7 +85,7 @@ export function LobbyLayout({
               <BlurredArenaDiorama />
             </Canvas>
           </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/65" />
+          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(6,8,12,0.88)_100%)]" />
           <div className="pointer-events-none absolute inset-0 z-0">
             <Canvas
               shadows
@@ -111,221 +98,185 @@ export function LobbyLayout({
               }}
               camera={{ position: [0.04, 1.12, 2.78], fov: 40 }}
             >
-              <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
+              <LobbyBackdrop user={user} showcaseWeapon={activeShowcase.weaponId} showcaseSlot={activeShowcase.slot} />
             </Canvas>
           </div>
         </>
       )}
 
-      {/* Top Header */}
-      <header className="relative z-10 flex items-center justify-between border-b border-white/10 bg-black/45 px-6 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setShowFriends(true)}
-            className="flex items-center gap-1.5 rounded bg-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/20"
-          >
-            <Users className="h-4 w-4 text-sky-400" />
-            <span>Friends</span>
-          </button>
-          <span className="hidden text-[11px] text-slate-400 sm:inline">2 Maps · 4 Guns + Knife + 2 Frags · FFA / TDM</span>
-        </div>
-
-        <div className="text-2xl font-black tracking-wider">
-          DEADSHOT<span className="text-sky-400">-OSS</span>
-        </div>
-
-        <div className="flex items-center gap-2.5 text-xs">
-          <div className="flex items-center gap-1.5 rounded bg-amber-500/15 px-3 py-1.5 font-mono font-bold text-amber-300">
-            <Coins className="h-3.5 w-3.5" />
-            <span>{user.coins}</span>
+      {/* Minimal Precision Top Bar */}
+      <header className="relative z-10 flex items-center justify-between border-b border-white/10 bg-[#070a0f]/70 px-6 py-3 backdrop-blur-xl">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-7 w-7 items-center justify-center rounded border border-cyan-400/40 bg-cyan-500/10">
+              <Crosshair className="h-4 w-4 text-cyan-400" />
+            </div>
+            <span className="text-xl font-black tracking-[0.22em] text-white">
+              BLACK<span className="text-cyan-400">SITE</span>
+            </span>
           </div>
-          <span className="hidden font-bold text-white md:inline">{user.username ?? user.email}</span>
-          <button onClick={() => setShowAccount(true)} className="rounded bg-white/10 px-3 py-1.5 font-bold hover:bg-white/20">
-            Account
+          <div className="hidden items-center gap-1.5 rounded border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 sm:flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="font-mono tabular-nums">{onlineCount}</span>
+            <span className="text-slate-400">Online</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <button
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowFriends(true);
+            }}
+            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+          >
+            <Users className="h-3.5 w-3.5 text-cyan-400" />
+            <span>Squad</span>
+            <span className="font-mono text-[11px] text-slate-400">({party?.memberIds.length ?? 1}/4)</span>
           </button>
-          <button onClick={onSignOut} className="rounded bg-rose-600/80 px-3 py-1.5 font-bold hover:bg-rose-500">
+
+          <button
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowSettings(true);
+            }}
+            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+          >
+            <Settings className="h-3.5 w-3.5 text-slate-300" />
+            <span className="hidden sm:inline">Settings</span>
+          </button>
+
+          <button
+            onClick={() => {
+              soundEngine.playUiClick();
+              setShowAccount(true);
+            }}
+            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+          >
+            <Shield className="h-3.5 w-3.5 text-cyan-400" />
+            <span>{user.username ?? 'Account'}</span>
+          </button>
+
+          <button
+            onClick={onSignOut}
+            className="rounded border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-500/30"
+          >
             Sign Out
           </button>
         </div>
       </header>
 
-      {/* Sub Navigation Tabs */}
-      <nav className="relative z-10 flex justify-center gap-2 border-b border-white/10 bg-black/30 py-2 backdrop-blur-sm">
-        {(
-          [
-            ['play', 'PLAY GAME'],
-            ['settings', 'SETTINGS'],
-            ['shop', 'SHOP'],
-            ['locker', 'LOCKER'],
-            ['leaderboard', 'LEADERBOARD']
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => {
-              soundEngine.playUiClick();
-              if (id === 'settings') setShowSettings(true);
-              else setNav(id);
-            }}
-            className={`px-4 py-1.5 text-xs font-black tracking-widest transition ${
-              nav === id ? 'border-b-2 border-white text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
       {/* Main Content */}
       <main className="relative z-10 flex-1 overflow-y-auto p-6">
-        {nav === 'play' && !privateRoom && (
+        {!privateRoom ? (
           <div className="mx-auto flex h-full max-w-6xl flex-col justify-between">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              {/* Left Challenges Panel */}
-              <div className="w-64 rounded-xl border border-white/15 bg-black/55 p-4 backdrop-blur-md">
-                <div className="mb-3 flex gap-1.5">
-                  {(['daily', 'weekly'] as const).map((p) => (
+            {/* Top Operator Tag */}
+            <div className="flex items-start justify-between">
+              <div className="rounded border border-white/10 bg-[#070a0f]/70 px-4 py-2.5 backdrop-blur-md">
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Operator Active</div>
+                <div className="mt-0.5 text-base font-black tracking-wide text-white">
+                  {user.clanTag ? `[${user.clanTag}] ` : ''}
+                  {user.username}
+                </div>
+                <div className="mt-1 flex items-center gap-3 text-[11px] font-mono text-slate-400">
+                  <span>KILLS {user.stats.kills}</span>
+                  <span>WINS {user.stats.wins}</span>
+                </div>
+              </div>
+
+              {party?.code && (
+                <div className="rounded border border-white/10 bg-[#070a0f]/70 px-3.5 py-2 text-right backdrop-blur-md">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Squad Code</div>
+                  <div className="font-mono text-sm font-bold tracking-widest text-cyan-300">{party.code}</div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Weapon Inspector & Deployment Bar */}
+            <div className="flex flex-col items-center justify-between gap-4 pb-2 md:flex-row md:items-end">
+              {/* Weapon Loadout Previewer */}
+              <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-[#070a0f]/75 p-2.5 backdrop-blur-xl">
+                <div className="flex flex-wrap gap-1">
+                  {SHOWCASE_ITEMS.map((item) => (
                     <button
-                      key={p}
-                      onClick={() => setChallengePeriod(p)}
-                      className={`flex-1 rounded py-1 text-xs font-bold uppercase ${
-                        challengePeriod === p ? 'bg-sky-500 text-white' : 'bg-white/10 text-slate-300'
+                      key={item.id}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setShowcase(item.id);
+                      }}
+                      className={`rounded px-2.5 py-1 text-[10px] font-black tracking-widest transition ${
+                        showcase === item.id
+                          ? 'bg-cyan-500 text-slate-950'
+                          : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                       }`}
                     >
-                      {p}
+                      {item.label}
                     </button>
                   ))}
                 </div>
-                <div className="space-y-2 text-xs">
-                  {activeChallenges.length === 0 ? (
-                    <p className="text-slate-400">Play ranked FFA/TDM matches to earn Coins!</p>
-                  ) : (
-                    activeChallenges.map((t) => {
-                      const done = t.progress >= t.target;
-                      return (
-                        <div key={t.id} className="rounded bg-white/5 p-2.5">
-                          <div className="flex justify-between font-semibold">
-                            <span>{t.title}</span>
-                            <span className="text-amber-300">+{t.rewardCoins}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>
-                              {t.progress} / {t.target}
-                            </span>
-                            {done && !t.claimed && (
-                              <button
-                                onClick={async () => {
-                                  const res = await api.claimChallenge(challengePeriod, t.id);
-                                  onUserUpdated({ ...user, coins: res.coins });
-                                  setLocalChallenges((prev) =>
-                                    prev.map((grp) => (grp.period === challengePeriod ? { ...grp, tasks: res.tasks } : grp))
-                                  );
-                                }}
-                                className="rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-slate-950"
-                              >
-                                Claim
-                              </button>
-                            )}
-                            {t.claimed && <span className="text-emerald-400">Claimed ✓</span>}
-                          </div>
-                        </div>
-                      );
-                    })
+                <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
+                  <span className="font-semibold text-slate-200">
+                    {activeShowcase.slot === 1
+                      ? 'Tactical Combat Knife'
+                      : activeShowcase.slot === 2
+                        ? 'M67 Frag Grenade'
+                        : showcaseSpec?.name}
+                  </span>
+                  {showcaseSpec && (
+                    <span className="font-mono text-[10px] text-cyan-300">
+                      DMG {showcaseSpec.baseDamage} · MAG {showcaseSpec.magSize} · {showcaseSpec.reloadSec}s RLD
+                    </span>
                   )}
                 </div>
               </div>
 
-              {/* Right Party Indicator */}
-              <div className="rounded-xl border border-white/15 bg-black/55 p-4 text-xs backdrop-blur-md">
-                <div className="font-bold uppercase text-slate-400">Party ({party?.memberIds.length ?? 1}/4)</div>
-                <div className="mt-1 font-mono text-sky-300">Code: {party?.code ?? 'LOCAL'}</div>
-              </div>
-            </div>
+              {/* Match Host & Join Code Dock */}
+              <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+                <form
+                  onSubmit={handleJoinCode}
+                  className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#070a0f]/80 backdrop-blur-xl"
+                >
+                  <input
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    placeholder="ROOM CODE"
+                    maxLength={8}
+                    className="w-28 bg-transparent px-3 py-3 text-center font-mono text-xs font-bold uppercase tracking-widest text-white placeholder-slate-500 outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="border-l border-white/10 bg-white/10 px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-200 transition hover:bg-white/20"
+                  >
+                    Join
+                  </button>
+                </form>
 
-            {/* Bottom Play Controls + Party Chat */}
-            <div className="flex items-end justify-between gap-4">
-              <form onSubmit={sendPartyChat} className="w-56 rounded-lg border border-white/10 bg-black/55 p-2.5 text-xs backdrop-blur-md">
-                <div className="mb-1.5 max-h-20 space-y-0.5 overflow-y-auto text-[11px] text-slate-300">
-                  {partyChat.map((m, i) => (
-                    <div key={i}>
-                      <span className="font-bold text-sky-300">[Party] {m.from}:</span> {m.text}
-                    </div>
-                  ))}
-                </div>
-                <input
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="[Party] Type message..."
-                  className="w-full rounded bg-white/10 px-2.5 py-1.5 text-xs text-white outline-none"
-                />
-              </form>
-
-              <div className="mx-auto flex flex-col items-center gap-2.5">
-                <div className="flex gap-1.5 rounded-lg border border-white/10 bg-black/55 p-1 backdrop-blur-md">
-                  {WEAPON_LIST.map((w) => (
-                    <button
-                      key={w.id}
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setShowcaseWeapon(w.id);
-                      }}
-                      className={`rounded px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
-                        showcaseWeapon === w.id ? 'bg-sky-500 text-white' : 'text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      {w.id}
-                    </button>
-                  ))}
-                </div>
                 <button
                   onClick={() => {
                     soundEngine.playUiClick();
-                    netClient.sendJson({ type: 'queue_public', vetoMaps, vetoModes });
+                    netClient.sendJson({ type: 'create_private', mapId: 'ironworks', mode: 'tdm' });
                   }}
-                  className="w-64 rounded-lg bg-gradient-to-b from-sky-400 to-sky-600 py-3.5 text-xl font-black tracking-widest text-white shadow-lg shadow-sky-500/25 hover:from-sky-300 hover:to-sky-500"
+                  className="rounded-lg bg-gradient-to-r from-cyan-400 to-sky-500 px-10 py-3 text-sm font-black uppercase tracking-[0.2em] text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:from-cyan-300 hover:to-sky-400"
                 >
-                  PLAY
+                  Host Match
                 </button>
-                <div className="flex w-64 gap-2">
-                  <button
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      netClient.sendJson({ type: 'create_private', mapId: 'ironworks', mode: 'tdm' });
-                    }}
-                    className="flex-1 rounded-md bg-white/15 py-2 text-xs font-bold uppercase hover:bg-white/25"
-                  >
-                    Private
-                  </button>
-                  <button
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      setShowQueueModal(true);
-                    }}
-                    className="flex-1 rounded-md bg-white/15 py-2 text-xs font-bold uppercase hover:bg-white/25"
-                  >
-                    Queue
-                  </button>
-                </div>
-                <div className="text-xs font-semibold text-slate-400">{onlineCount} Players Online</div>
               </div>
-
-              <div className="hidden w-56 text-right text-[11px] text-slate-400 md:block">MIT Open Source · Deadshot-OSS</div>
             </div>
           </div>
-        )}
-
-        {/* Private / Custom Match Lobby */}
-        {nav === 'play' && privateRoom && (
-          <div className="mx-auto max-w-5xl rounded-xl border border-white/15 bg-slate-900/90 p-6 backdrop-blur-md">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        ) : (
+          /* Custom Match Briefing Room */
+          <div className="mx-auto max-w-5xl rounded-xl border border-white/10 bg-[#0b0f17]/95 p-6 shadow-2xl backdrop-blur-xl">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>
-                <div className="text-xl font-black">{MAPS[privateRoom.mapId].name}</div>
-                <div className="text-xs text-slate-400">
-                  {privateRoom.mode.toUpperCase()} · Code <span className="font-mono text-sky-300">{privateRoom.code}</span> ·{' '}
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Match Briefing</div>
+                <div className="text-2xl font-black tracking-wide text-white">{MAPS[privateRoom.mapId].name}</div>
+                <div className="mt-0.5 text-xs text-slate-400">
+                  {privateRoom.mode.toUpperCase()} · Room Code{' '}
+                  <span className="font-mono font-bold tracking-widest text-cyan-300">{privateRoom.code}</span> ·{' '}
                   {privateRoom.modifiers.timeLimitMin} min
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => {
                     const url = `${window.location.origin}/?lobby=${privateRoom.code}`;
@@ -333,20 +284,20 @@ export function LobbyLayout({
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   }}
-                  className="flex items-center gap-1.5 rounded bg-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/20"
+                  className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
                 >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>{copied ? 'Copied!' : 'Copy Link'}</span>
+                  <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>{copied ? 'Copied!' : 'Copy Invite'}</span>
                 </button>
                 <button
                   onClick={() => netClient.sendJson({ type: 'switch_team' })}
-                  className="rounded bg-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/20"
+                  className="rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
                 >
                   Switch Teams
                 </button>
                 <button
                   onClick={() => netClient.sendJson({ type: 'toggle_spectate' })}
-                  className="rounded bg-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/20"
+                  className="rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
                 >
                   Spectate
                 </button>
@@ -355,18 +306,18 @@ export function LobbyLayout({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {/* Teams Roster */}
-              <div className="md:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-4">
-                  <div className="mb-2 text-xs font-black uppercase text-sky-300">
-                    {privateRoom.mode === 'ffa' ? 'Players' : 'Team Alpha'}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-2">
+                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-4">
+                  <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-cyan-300">
+                    {privateRoom.mode === 'ffa' ? 'Operators' : 'Team Alpha'}
                   </div>
                   <div className="space-y-1.5 text-xs">
                     {privateRoom.players
                       .filter((p) => privateRoom.mode === 'ffa' || p.team === 0)
                       .map((p) => (
-                        <div key={p.userId} className="flex justify-between rounded bg-black/40 px-3 py-2">
-                          <span className="font-bold">{p.username}</span>
-                          <span className={p.ready ? 'text-emerald-400' : 'text-slate-400'}>
+                        <div key={p.userId} className="flex justify-between rounded border border-white/5 bg-black/45 px-3 py-2">
+                          <span className="font-bold text-white">{p.username}</span>
+                          <span className={p.ready ? 'font-mono text-emerald-400' : 'font-mono text-slate-400'}>
                             {p.spectating ? 'SPEC' : p.ready ? 'READY' : 'NOT READY'}
                           </span>
                         </div>
@@ -375,15 +326,15 @@ export function LobbyLayout({
                 </div>
 
                 {privateRoom.mode === 'tdm' && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-4">
-                    <div className="mb-2 text-xs font-black uppercase text-rose-300">Team Bravo</div>
+                  <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4">
+                    <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-rose-300">Team Bravo</div>
                     <div className="space-y-1.5 text-xs">
                       {privateRoom.players
                         .filter((p) => p.team === 1)
                         .map((p) => (
-                          <div key={p.userId} className="flex justify-between rounded bg-black/40 px-3 py-2">
-                            <span className="font-bold">{p.username}</span>
-                            <span className={p.ready ? 'text-emerald-400' : 'text-slate-400'}>
+                          <div key={p.userId} className="flex justify-between rounded border border-white/5 bg-black/45 px-3 py-2">
+                            <span className="font-bold text-white">{p.username}</span>
+                            <span className={p.ready ? 'font-mono text-emerald-400' : 'font-mono text-slate-400'}>
                               {p.spectating ? 'SPEC' : p.ready ? 'READY' : 'NOT READY'}
                             </span>
                           </div>
@@ -396,14 +347,16 @@ export function LobbyLayout({
               {/* Map, Mode & Settings Controls */}
               <div className="space-y-4">
                 <div>
-                  <div className="mb-1.5 text-xs font-bold uppercase text-slate-400">Map</div>
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Arena Map</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(['ironworks', 'outpost'] as MapId[]).map((mId) => (
                       <button
                         key={mId}
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mapId: mId })}
-                        className={`rounded border px-3 py-2 text-xs font-bold ${
-                          privateRoom.mapId === mId ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-white/10 bg-white/5 text-slate-300'
+                        className={`rounded border px-3 py-2 text-xs font-bold transition ${
+                          privateRoom.mapId === mId
+                            ? 'border-cyan-400 bg-cyan-500/15 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
                         {MAPS[mId].name}
@@ -413,14 +366,16 @@ export function LobbyLayout({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-xs font-bold uppercase text-slate-400">Mode</div>
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Game Mode</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(['ffa', 'tdm'] as GameMode[]).map((mode) => (
                       <button
                         key={mode}
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mode })}
-                        className={`rounded border px-3 py-2 text-xs font-bold uppercase ${
-                          privateRoom.mode === mode ? 'border-sky-400 bg-sky-500/20 text-white' : 'border-white/10 bg-white/5 text-slate-300'
+                        className={`rounded border px-3 py-2 text-xs font-bold uppercase transition ${
+                          privateRoom.mode === mode
+                            ? 'border-cyan-400 bg-cyan-500/15 text-white'
+                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
                         {mode.toUpperCase()}
@@ -431,23 +386,23 @@ export function LobbyLayout({
 
                 <button
                   onClick={() => setShowMatchSettings(true)}
-                  className="w-full rounded bg-white/10 py-2 text-xs font-bold uppercase hover:bg-white/20"
+                  className="w-full rounded border border-white/10 bg-white/5 py-2 text-xs font-bold uppercase tracking-wider hover:bg-white/15"
                 >
-                  More Settings
+                  Match Rules & Modifiers
                 </button>
 
                 <div className="flex gap-2 pt-2">
                   {privateRoom.hostUserId === user.id ? (
                     <button
                       onClick={() => netClient.sendJson({ type: 'start_match' })}
-                      className="flex-1 rounded-lg bg-sky-500 py-2.5 text-sm font-black uppercase text-white hover:bg-sky-400"
+                      className="flex-1 rounded-lg bg-cyan-400 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:bg-cyan-300"
                     >
                       START MATCH
                     </button>
                   ) : (
                     <button
                       onClick={() => netClient.sendJson({ type: 'toggle_ready' })}
-                      className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-black uppercase text-white hover:bg-emerald-500"
+                      className="flex-1 rounded-lg bg-emerald-500 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:bg-emerald-400"
                     >
                       {privateRoom.players.find((p) => p.userId === user.id)?.ready ? 'UNREADY' : 'READY'}
                     </button>
@@ -457,7 +412,7 @@ export function LobbyLayout({
                       netClient.sendJson({ type: 'leave_room' });
                       void onJoinMatch;
                     }}
-                    className="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-bold uppercase text-white hover:bg-rose-500"
+                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-sm font-bold uppercase text-rose-200 transition hover:bg-rose-500/30"
                   >
                     Leave
                   </button>
@@ -466,66 +421,9 @@ export function LobbyLayout({
             </div>
           </div>
         )}
-
-        {nav === 'shop' && (
-          <ShopScreen
-            user={user}
-            onUserCoinsChanged={(coins) => onUserUpdated({ ...user, coins })}
-            onItemsWon={(items) => setLockerItems((prev) => [...items, ...prev])}
-          />
-        )}
-
-        {nav === 'locker' && (
-          <LockerScreen user={user} items={lockerItems} onUserUpdated={onUserUpdated} onItemsUpdated={setLockerItems} />
-        )}
-
-        {nav === 'leaderboard' && <LeaderboardScreen />}
       </main>
 
-      {/* Queue Preferences Modal */}
-      {showQueueModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/15 bg-slate-900 p-6">
-            <h3 className="text-lg font-black">QUEUE PREFERENCES</h3>
-            <p className="mb-4 text-xs text-slate-400">Veto maps or modes you prefer not to play in public matches.</p>
-            <div className="space-y-3 text-xs">
-              <div>
-                <div className="mb-1 font-bold uppercase text-slate-400">Veto Map (max 1)</div>
-                <div className="flex gap-2">
-                  {(['ironworks', 'outpost'] as MapId[]).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setVetoMaps((prev) => (prev.includes(m) ? [] : [m]))}
-                      className={`flex-1 rounded py-2 font-bold ${vetoMaps.includes(m) ? 'bg-rose-500 text-white' : 'bg-white/10 text-slate-300'}`}
-                    >
-                      {MAPS[m].name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="mb-1 font-bold uppercase text-slate-400">Veto Mode (max 1)</div>
-                <div className="flex gap-2">
-                  {(['ffa', 'tdm'] as GameMode[]).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setVetoModes((prev) => (prev.includes(m) ? [] : [m]))}
-                      className={`flex-1 rounded py-2 font-bold uppercase ${vetoModes.includes(m) ? 'bg-rose-500 text-white' : 'bg-white/10 text-slate-300'}`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <button onClick={() => setShowQueueModal(false)} className="mt-5 w-full rounded bg-sky-500 py-2 text-xs font-bold uppercase">
-              Done
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 14-Modifier MATCH SETTINGS Modal */}
+      {/* Match Rules / Modifiers Modal */}
       {showMatchSettings && privateRoom && (
         <MatchSettingsModal
           modifiers={privateRoom.modifiers}
@@ -559,10 +457,10 @@ function MatchSettingsModal({
   const update = <K extends keyof MatchModifiers>(k: K, v: MatchModifiers[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-white/15 bg-slate-900 p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-white/10 bg-[#0b0f17] p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-black">MATCH SETTINGS</h3>
+          <h3 className="text-lg font-black tracking-wider">MATCH RULES</h3>
           <button onClick={() => setDraft({ ...DEFAULT_MATCH_MODIFIERS })} className="text-xs font-bold text-rose-400">
             Reset All
           </button>
@@ -587,7 +485,7 @@ function MatchSettingsModal({
         </div>
 
         <div className="mt-4 flex gap-2">
-          <button onClick={() => onSave(draft)} className="flex-1 rounded bg-sky-500 py-2 text-xs font-bold uppercase">
+          <button onClick={() => onSave(draft)} className="flex-1 rounded bg-cyan-400 py-2 text-xs font-black uppercase text-slate-950">
             Save
           </button>
           <button onClick={onClose} className="rounded bg-white/10 px-4 py-2 text-xs font-bold uppercase">

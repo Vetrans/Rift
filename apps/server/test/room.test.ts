@@ -6,7 +6,8 @@ import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
   encodeFire,
-  encodeInput
+  encodeInput,
+  decodeSnapshot
 } from '@deadshot-oss/shared';
 import { buildApp } from '../src/app.js';
 import { MatchRoom } from '../src/game/Room.js';
@@ -170,5 +171,31 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
     room.handleBinaryMessage('u1', new Uint8Array(inBuf), 1100);
     room.stepTick(1 / 60);
     expect(room.getPlayer('u1')!.pos.z).toBeLessThan(6);
+  });
+
+  it('auto-reloads on last bullet and syncs live matchRemainingSec in binary snapshot', () => {
+    const room = new MatchRoom({
+      id: 'auto-reload',
+      mapId: 'outpost',
+      mode: 'tdm',
+      isRanked: false,
+      isPublic: false,
+      modifiers: DEFAULT_MATCH_MODIFIERS
+    });
+    room.started = true;
+    room.addPlayer({ userId: 'u1', username: 'Rishi', team: 0 });
+    room.selectWeaponAndSpawn('u1', 'sniper');
+    const p1 = room.getPlayer('u1')!;
+    p1.ammo = 1;
+    p1.yaw = 0;
+    const fireBuf = encodeFire({ seq: 1, clientTime: 5000, aimYaw: 0, aimPitch: 0, isAds: false });
+    room.handleBinaryMessage('u1', new Uint8Array(fireBuf), 5000);
+    expect(p1.ammo).toBe(0);
+    expect(p1.reloadingUntil).toBeGreaterThan(5000);
+
+    room.stepTick(1.0, 5050);
+    const snap = decodeSnapshot(room.encodeSnapshotFor('u1', 5050));
+    expect(snap.matchRemainingSec).toBe(299);
+    expect(Boolean(snap.players[0].flags & 32)).toBe(true);
   });
 });

@@ -473,7 +473,12 @@ export class MatchRoom {
     if (!this.modifiers.infiniteAmmo && attacker.state.ammo <= 0) return [];
 
     attacker.lastFireAt = now;
-    if (!this.modifiers.infiniteAmmo) attacker.state.ammo -= 1;
+    if (!this.modifiers.infiniteAmmo) {
+      attacker.state.ammo = Math.max(0, attacker.state.ammo - 1);
+      if (attacker.state.ammo === 0) {
+        attacker.state.reloadingUntil = now + spec.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
+      }
+    }
 
     const origin = {
       x: attacker.state.pos.x,
@@ -668,11 +673,13 @@ export class MatchRoom {
     this.onMatchEndCallback?.(this);
   }
 
-  encodeSnapshotFor(userId: string): ArrayBuffer {
+  encodeSnapshotFor(userId: string, now = Date.now()): ArrayBuffer {
     const p = this.players.get(userId);
     return encodeSnapshot({
       serverTick: this.serverTick,
       ackSeq: p?.lastAckSeq ?? 0,
+      matchRemainingSec: Math.ceil(this.matchRemainingSec),
+      teamScores: this.teamScores,
       players: Array.from(this.players.values()).map((x) => ({
         idHash: x.idHash,
         pos: x.state.pos,
@@ -686,7 +693,8 @@ export class MatchRoom {
           (x.state.crouching ? 2 : 0) |
           (x.state.sliding ? 4 : 0) |
           (x.team === 1 ? 8 : 0) |
-          (x.state.grounded ? 16 : 0),
+          (x.state.grounded ? 16 : 0) |
+          (x.state.reloadingUntil > now ? 32 : 0),
         weaponId: x.state.weaponId,
         activeSlot: x.state.activeSlot,
         ammo: x.state.ammo,

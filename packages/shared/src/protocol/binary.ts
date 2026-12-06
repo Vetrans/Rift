@@ -122,7 +122,7 @@ export interface SnapshotPlayerEntry {
   hp: number;
   maxHp?: number;
   nadesLeft?: number;
-  flags: number; // bit0=alive, bit1=crouching, bit2=sliding, bit3=team1, bit4=grounded
+  flags: number; // bit0=alive, bit1=crouching, bit2=sliding, bit3=team1, bit4=grounded, bit5=reloading
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
   ammo: number;
@@ -137,15 +137,18 @@ export interface SnapshotGrenadeEntry {
 export interface SnapshotPacket {
   serverTick: number;
   ackSeq: number;
+  matchRemainingSec?: number;
+  teamScores?: [number, number];
   players: SnapshotPlayerEntry[];
   grenades: SnapshotGrenadeEntry[];
 }
 
+const SNAPSHOT_HEADER_BYTES = 17;
 const PLAYER_STRIDE = 43;
 const GRENADE_STRIDE = 28;
 
 export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
-  const totalBytes = 11 + snap.players.length * PLAYER_STRIDE + snap.grenades.length * GRENADE_STRIDE;
+  const totalBytes = SNAPSHOT_HEADER_BYTES + snap.players.length * PLAYER_STRIDE + snap.grenades.length * GRENADE_STRIDE;
   const buf = new ArrayBuffer(totalBytes);
   const v = new DataView(buf);
   v.setUint8(0, BIN_MSG.S2C_SNAPSHOT);
@@ -153,8 +156,11 @@ export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
   v.setUint8(2, snap.grenades.length);
   v.setUint32(3, snap.serverTick >>> 0, true);
   v.setUint32(7, snap.ackSeq >>> 0, true);
+  v.setUint16(11, Math.max(0, Math.min(65535, Math.ceil(snap.matchRemainingSec ?? 0))), true);
+  v.setUint16(13, Math.max(0, Math.min(65535, snap.teamScores?.[0] ?? 0)), true);
+  v.setUint16(15, Math.max(0, Math.min(65535, snap.teamScores?.[1] ?? 0)), true);
 
-  let off = 11;
+  let off = SNAPSHOT_HEADER_BYTES;
   for (const p of snap.players) {
     v.setUint32(off, p.idHash >>> 0, true);
     v.setFloat32(off + 4, p.pos.x, true);
@@ -190,16 +196,18 @@ export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
 
 export function decodeSnapshot(buf: ArrayBuffer | Uint8Array): SnapshotPacket {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = assertMinLength(u8, 11, 'decodeSnapshot');
+  const v = assertMinLength(u8, SNAPSHOT_HEADER_BYTES, 'decodeSnapshot');
   const playerCount = v.getUint8(1);
   const grenadeCount = v.getUint8(2);
-  const expected = 11 + playerCount * PLAYER_STRIDE + grenadeCount * GRENADE_STRIDE;
+  const expected = SNAPSHOT_HEADER_BYTES + playerCount * PLAYER_STRIDE + grenadeCount * GRENADE_STRIDE;
   assertMinLength(u8, expected, 'decodeSnapshot:body');
 
   const serverTick = v.getUint32(3, true);
   const ackSeq = v.getUint32(7, true);
+  const matchRemainingSec = v.getUint16(11, true);
+  const teamScores: [number, number] = [v.getUint16(13, true), v.getUint16(15, true)];
 
-  let off = 11;
+  let off = SNAPSHOT_HEADER_BYTES;
   const players: SnapshotPlayerEntry[] = [];
   for (let i = 0; i < playerCount; i++) {
     players.push({
@@ -229,7 +237,7 @@ export function decodeSnapshot(buf: ArrayBuffer | Uint8Array): SnapshotPacket {
     off += GRENADE_STRIDE;
   }
 
-  return { serverTick, ackSeq, players, grenades };
+  return { serverTick, ackSeq, matchRemainingSec, teamScores, players, grenades };
 }
 
 export interface KillEventPacket {

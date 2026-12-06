@@ -347,7 +347,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
         for (const p of room.getAllParticipants()) {
           const c = clients.get(p.userId);
           if (c && c.ws.readyState === WebSocket.OPEN) {
-            c.ws.send(room.encodeSnapshotFor(p.userId));
+            c.ws.send(room.encodeSnapshotFor(p.userId, now));
           }
         }
       }

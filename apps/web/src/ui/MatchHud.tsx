@@ -1,6 +1,6 @@
 import { WEAPON_LIST, WEAPONS, type ActiveSlot, type WeaponId } from '@deadshot-oss/shared';
 import { useEffect, useState } from 'react';
-import { netClient, type LobbyRoomSummary } from '../game/netClient.js';
+import { type LobbyRoomSummary } from '../game/netClient.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
 
 interface MatchHudProps {
@@ -16,9 +16,11 @@ interface MatchHudProps {
     alive: boolean;
     sliding: boolean;
     ads: boolean;
+    matchRemainingSec?: number;
+    teamScores?: [number, number];
+    reloadProgress?: number;
   };
   killfeed: Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>;
-  chatLines: Array<{ from: string; text: string }>;
   paused: boolean;
   onResume: () => void;
   onLeave: () => void;
@@ -32,7 +34,6 @@ export function MatchHud({
   room,
   hud,
   killfeed,
-  chatLines,
   paused,
   onResume,
   onLeave,
@@ -41,9 +42,6 @@ export function MatchHud({
 }: MatchHudProps) {
   const settings = useSettingsStore((s) => s.settings);
   const [showScoreboard, setShowScoreboard] = useState(false);
-  const [showQuickChat, setShowQuickChat] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatText, setChatText] = useState('');
 
   useEffect(() => {
     const kb = settings.keybinds;
@@ -53,10 +51,6 @@ export function MatchHud({
       if (e.code === kb.scoreboard) {
         e.preventDefault();
         setShowScoreboard(true);
-      } else if (e.code === kb.quickChat && hud.alive && !paused) {
-        setShowQuickChat((v) => !v);
-      } else if (e.code === kb.chat && !paused) {
-        setChatOpen((v) => !v);
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -68,12 +62,15 @@ export function MatchHud({
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
     };
-  }, [settings.keybinds, hud.alive, paused]);
+  }, [settings.keybinds]);
 
-  const mins = Math.floor(room.matchRemainingSec / 60);
-  const secs = String(room.matchRemainingSec % 60).padStart(2, '0');
+  const remainingSec = Math.max(0, Math.floor(hud.matchRemainingSec ?? room.matchRemainingSec));
+  const scores = hud.teamScores ?? room.teamScores;
+  const mins = Math.floor(remainingSec / 60);
+  const secs = String(remainingSec % 60).padStart(2, '0');
   const ch = settings.crosshair;
-  const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0;
+  const reloading = (hud.reloadProgress ?? 0) > 0 && hud.activeSlot === 0;
+  const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && !reloading;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 select-none text-white">
@@ -126,23 +123,23 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Top-Center Score & Timer */}
-      <div className="fixed left-1/2 top-3 -translate-x-1/2 flex items-center gap-4 rounded-lg bg-black/55 px-5 py-2 backdrop-blur-md">
-        {room.mode === 'tdm' && <span className="text-xl font-black text-sky-400">{room.teamScores[0]}</span>}
+      {/* Top-Center Live Match Timer & Scoreboard Pill */}
+      <div className="fixed left-1/2 top-3 flex -translate-x-1/2 items-center gap-5 rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-2 backdrop-blur-xl">
+        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-cyan-400">{scores[0]}</span>}
         <div className="text-center">
-          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{room.mode}</div>
-          <div className="font-mono text-lg font-black">
+          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">{room.mode}</div>
+          <div data-testid="match-timer" className="font-mono text-lg font-black tabular-nums text-white">
             {mins}:{secs}
           </div>
         </div>
-        {room.mode === 'tdm' && <span className="text-xl font-black text-rose-400">{room.teamScores[1]}</span>}
+        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-rose-400">{scores[1]}</span>}
       </div>
 
       {/* Top-Right Killfeed */}
       <div className="fixed right-4 top-4 space-y-1 text-xs">
         {killfeed.slice(-5).map((k) => (
-          <div key={k.id} className="flex items-center gap-1.5 rounded bg-black/60 px-3 py-1 backdrop-blur-sm">
-            <span className="font-bold text-sky-300">{k.killer}</span>
+          <div key={k.id} className="flex items-center gap-1.5 rounded border border-white/10 bg-[#070a0f]/75 px-3 py-1 backdrop-blur-md">
+            <span className="font-bold text-cyan-300">{k.killer}</span>
             <span className="text-slate-400">[{WEAPON_LABELS[k.weaponCode] ?? 'Gun'}]</span>
             {k.isHeadshot && <span className="font-black text-amber-400">HS</span>}
             <span className="font-bold text-rose-300">{k.victim}</span>
@@ -150,42 +147,12 @@ export function MatchHud({
         ))}
       </div>
 
-      {/* Bottom-Left Chat & Health */}
+      {/* Bottom-Left Keybind Hint & Tactical Armor/HP Module */}
       <div className="fixed bottom-4 left-4 space-y-2">
-        <div className="w-72 space-y-0.5 text-xs">
-          {chatLines.slice(-5).map((c, idx) => (
-            <div key={idx} className="rounded bg-black/45 px-2 py-0.5">
-              <span className="font-bold text-sky-300">{c.from}:</span> {c.text}
-            </div>
-          ))}
-        </div>
-        {chatOpen && (
-          <form
-            className="pointer-events-auto"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (chatText.trim()) netClient.sendJson({ type: 'match_chat', text: chatText.trim() });
-              setChatText('');
-              setChatOpen(false);
-            }}
-          >
-            <input
-              autoFocus
-              value={chatText}
-              onChange={(e) => setChatText(e.target.value)}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.code === 'Escape') setChatOpen(false);
-              }}
-              placeholder="Say something..."
-              className="w-72 rounded bg-black/75 px-3 py-1.5 text-xs text-white outline-none"
-            />
-          </form>
-        )}
-        <div className="text-[11px] text-slate-300">[1] Gun · [3] Knife · [4/G] Frag Nade · [R] Reload · [T] Spray</div>
-        <div className="flex items-center gap-2 rounded-lg bg-black/60 px-4 py-2 backdrop-blur-md">
-          <span className="text-lg font-black text-emerald-400">+ {hud.hp}</span>
-          <div className="h-2.5 w-36 overflow-hidden rounded bg-white/15">
+        <div className="text-[11px] font-medium text-slate-300/80">[1] Primary · [3] Knife · [4/G] Frag · [R] Reload · [Shift] Slide</div>
+        <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#070a0f]/75 px-4 py-2.5 backdrop-blur-xl">
+          <span className="font-mono text-lg font-black text-emerald-400">+ {hud.hp}</span>
+          <div className="h-2.5 w-36 overflow-hidden rounded-sm bg-white/15">
             <div className="h-full bg-emerald-400 transition-all" style={{ width: `${Math.min(100, (hud.hp / hud.maxHp) * 100)}%` }} />
           </div>
         </div>
@@ -193,54 +160,40 @@ export function MatchHud({
 
       {/* Slide Indicator */}
       {hud.sliding && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded bg-sky-500/80 px-3 py-1 text-xs font-black tracking-widest">
-          SLIDING &gt;&gt;&gt;
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1 text-[11px] font-black tracking-[0.22em] text-cyan-200 backdrop-blur-md">
+          SLIDE
         </div>
       )}
 
-      {/* Bottom-Right Weapon, Ammo & Frag Nades */}
-      <div className="fixed bottom-4 right-4 rounded-lg bg-black/60 px-5 py-3 text-right backdrop-blur-md">
-        <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
+      {/* Bottom-Right Weapon, Ammo & Live Reload Module */}
+      <div className="fixed bottom-4 right-4 min-w-[168px] rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-3 text-right backdrop-blur-xl">
+        <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-300">
           {hud.activeSlot === 1 ? 'Combat Knife' : hud.activeSlot === 2 ? 'Frag Grenade' : WEAPONS[hud.weaponId].name}
         </div>
-        <div className="font-mono text-2xl font-black">
+        <div className="font-mono text-2xl font-black tabular-nums">
           {hud.activeSlot === 0 ? `${hud.ammo} / ${hud.maxAmmo}` : hud.activeSlot === 1 ? 'MELEE' : `${hud.nadesLeft} LEFT`}
         </div>
-        <div className="mt-0.5 text-xs font-semibold text-amber-300">Frag Nades: {hud.nadesLeft}</div>
+        {reloading ? (
+          <div className="mt-1">
+            <div className="mb-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">RELOADING</div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
+              <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, Math.round((hud.reloadProgress ?? 0) * 100))}%` }} />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-0.5 text-xs font-semibold text-amber-300">Frag Nades: {hud.nadesLeft}</div>
+        )}
       </div>
-
-      {/* Quick Chat Popup */}
-      {showQuickChat && (
-        <div className="pointer-events-auto fixed bottom-32 left-1/2 -translate-x-1/2 rounded-lg border border-white/15 bg-slate-900/95 p-3 text-xs">
-          {[
-            ['1', 'Good shot!'],
-            ['2', 'Thanks!'],
-            ['3', "Let's go!"],
-            ['4', 'Sorry!']
-          ].map(([k, txt]) => (
-            <button
-              key={k}
-              onClick={() => {
-                netClient.sendJson({ type: 'quick_chat', text: txt });
-                setShowQuickChat(false);
-              }}
-              className="mx-1 rounded bg-white/10 px-3 py-1.5 font-bold hover:bg-sky-500"
-            >
-              [{k}] {txt}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Scoreboard [Tab] */}
       {showScoreboard && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/65">
-          <div className="w-full max-w-2xl rounded-xl border border-white/15 bg-slate-900/95 p-5">
-            <h3 className="mb-3 text-center text-sm font-black uppercase tracking-widest">Scoreboard</h3>
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/65 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#0b0f17]/95 p-5">
+            <h3 className="mb-3 text-center text-sm font-black uppercase tracking-[0.22em]">Scoreboard</h3>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/10 text-slate-400">
                 <tr>
-                  <th className="py-2">Player</th>
+                  <th className="py-2">Operator</th>
                   <th>Team</th>
                   <th>Score</th>
                   <th>K</th>
@@ -266,21 +219,21 @@ export function MatchHud({
       {/* Spawn / Respawn Class Selector */}
       {!hud.alive && !paused && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <h2 className="mb-1 text-2xl font-black tracking-widest">SELECT CLASS TO SPAWN</h2>
-          <p className="mb-6 text-xs font-semibold text-emerald-300">Auto-Equipped: Knife + 2 Frag Nades</p>
+          <h2 className="mb-1 text-2xl font-black tracking-[0.2em]">DEPLOY LOADOUT</h2>
+          <p className="mb-6 text-xs font-semibold uppercase tracking-widest text-cyan-300">Standard Issue: Combat Knife + 2 Frag Nades</p>
           <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             {WEAPON_LIST.map((w) => (
               <button
                 key={w.id}
                 onClick={() => onSelectClass(w.id)}
-                className="flex flex-col items-start rounded-xl border border-white/15 bg-slate-900/95 p-4 text-left transition hover:border-sky-400 hover:bg-sky-500/20"
+                className="flex flex-col items-start rounded-lg border border-white/10 bg-[#0b0f17]/95 p-4 text-left transition hover:border-cyan-400 hover:bg-cyan-500/15"
               >
                 <div className="text-base font-black text-white">{w.name}</div>
-                <div className="mt-2 space-y-0.5 text-[11px] text-slate-300">
-                  <div>Range: {w.rangeLabel}</div>
-                  <div>Ammo: {w.magSize}</div>
-                  <div>Damage: {w.baseDamage}</div>
-                  <div>Reload: {w.reloadSec}s</div>
+                <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-300">
+                  <div>RNG: {w.rangeLabel}</div>
+                  <div>MAG: {w.magSize}</div>
+                  <div>DMG: {w.baseDamage}</div>
+                  <div>RLD: {w.reloadSec}s</div>
                 </div>
               </button>
             ))}
@@ -291,9 +244,9 @@ export function MatchHud({
       {/* Pause Menu [Esc] */}
       {paused && (
         <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-          <div className="flex w-72 flex-col gap-3 rounded-xl border border-white/15 bg-slate-900 p-6 text-center">
-            <h2 className="mb-2 text-xl font-black tracking-widest">PAUSED</h2>
-            <button onClick={onResume} className="rounded-lg bg-sky-500 py-2.5 text-sm font-bold uppercase hover:bg-sky-400">
+          <div className="flex w-72 flex-col gap-3 rounded-xl border border-white/10 bg-[#0b0f17] p-6 text-center">
+            <h2 className="mb-2 text-xl font-black tracking-[0.22em]">PAUSED</h2>
+            <button onClick={onResume} className="rounded-lg bg-cyan-400 py-2.5 text-sm font-black uppercase text-slate-950 hover:bg-cyan-300">
               Resume Game
             </button>
             <button onClick={onOpenSettings} className="rounded-lg bg-white/10 py-2.5 text-sm font-bold uppercase hover:bg-white/20">

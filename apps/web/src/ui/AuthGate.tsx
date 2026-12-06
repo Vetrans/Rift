@@ -111,13 +111,14 @@ export function AuthGate({ user, onAuthenticated }: AuthGateProps) {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md rounded-xl border border-white/15 bg-slate-900/95 p-8 shadow-2xl text-center"
+        className="relative w-full max-w-md overflow-hidden rounded-lg border border-white/10 bg-[#0b0e14]/90 p-8 text-center shadow-2xl backdrop-blur-xl ring-1 ring-white/5"
       >
-        <div className="mb-2 text-3xl font-black tracking-wider text-white">
-          DEADSHOT<span className="text-sky-400">-OSS</span>
+        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent" />
+        <div className="mb-1.5 text-3xl font-black tracking-[0.22em] text-white">
+          BLACK<span className="text-cyan-400">SITE</span>
         </div>
-        <p className="mb-6 text-xs uppercase tracking-widest text-slate-400">
-          Open-Source 3D Tactical Arena FPS
+        <p className="mb-6 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">
+          Tactical 3D Arena
         </p>
 
         {!user ? (

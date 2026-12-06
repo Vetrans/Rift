@@ -19,6 +19,7 @@ interface PlayerRigProps {
   isEnemy?: boolean;
   outlineMode?: 'red' | 'orange' | 'purple' | 'off';
   crouching?: boolean;
+  sliding?: boolean;
   idleSpin?: boolean;
 }
 
@@ -27,6 +28,74 @@ const OUTLINE_HEX: Record<'red' | 'orange' | 'purple', string> = {
   orange: '#f97316',
   purple: '#a855f7'
 };
+
+function LimbSpan({
+  from,
+  to,
+  rA,
+  rB,
+  color,
+  normalMap
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  rA: number;
+  rB: number;
+  color: string;
+  normalMap?: THREE.CanvasTexture;
+}) {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return (
+    <group>
+      <mesh position={[mid.x, mid.y, mid.z]} quaternion={q} castShadow>
+        <cylinderGeometry args={[rB, rA, len, 12]} />
+        <meshStandardMaterial color={color} roughness={0.82} normalMap={normalMap} />
+      </mesh>
+      <mesh position={from}>
+        <sphereGeometry args={[rA * 1.02, 10, 10]} />
+        <meshStandardMaterial color={color} roughness={0.82} normalMap={normalMap} />
+      </mesh>
+      <mesh position={to}>
+        <sphereGeometry args={[rB * 1.02, 10, 10]} />
+        <meshStandardMaterial color={color} roughness={0.82} normalMap={normalMap} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Tapered sculpted ballistic torso geometry using ExtrudeGeometry */
+function makeChestPlateGeo(): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.14, -0.2);
+  s.lineTo(0.14, -0.2);
+  s.lineTo(0.19, 0.08);
+  s.lineTo(0.15, 0.21);
+  s.lineTo(0.07, 0.21);
+  s.lineTo(0.05, 0.16);
+  s.lineTo(-0.05, 0.16);
+  s.lineTo(-0.07, 0.21);
+  s.lineTo(-0.15, 0.21);
+  s.lineTo(-0.19, 0.08);
+  s.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelThickness: 0.024,
+    bevelSize: 0.018,
+    bevelSegments: 3
+  });
+  geo.translate(0, 0, -0.12);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+let sharedChestGeo: THREE.ExtrudeGeometry | null = null;
 
 export function PlayerRig({
   position = [0, 0, 0],
@@ -40,6 +109,7 @@ export function PlayerRig({
   isEnemy = false,
   outlineMode = 'red',
   crouching = false,
+  sliding = false,
   idleSpin = false
 }: PlayerRigProps) {
   const rootRef = useRef<THREE.Group>(null);
@@ -49,23 +119,37 @@ export function PlayerRig({
   const prevPosRef = useRef<[number, number, number]>(position);
   const stridePhaseRef = useRef(0);
 
+  const chestGeo = useMemo(() => {
+    if (!sharedChestGeo) sharedChestGeo = makeChestPlateGeo();
+    return sharedChestGeo;
+  }, []);
+
   const rimMat = useMemo(() => {
     if (!isEnemy || outlineMode === 'off') return null;
     return createRimOutlineMaterial(OUTLINE_HEX[outlineMode]);
   }, [isEnemy, outlineMode]);
 
-  const armorMaps = getPbrMaps('hexArmor', '#181c22', 2, 2);
-  const fabricMaps = getPbrMaps('carbon', '#2c3138', 2, 2);
+  const armorMaps = getPbrMaps('hexArmor', '#1c222b', 2, 2);
+  const fabricMaps = getPbrMaps('carbon', '#2f3640', 2, 2);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
     if (idleSpin && rootRef.current) {
       rootRef.current.rotation.y = yaw + Math.sin(t * 0.45) * 0.14;
       if (torsoRef.current) {
-        torsoRef.current.position.y = Math.sin(t * 1.9) * 0.01;
+        torsoRef.current.position.y = Math.sin(t * 1.9) * 0.012;
       }
       return;
     }
+
+    if (sliding) {
+      if (leftLegRef.current) leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, -1.25, 0.25);
+      if (rightLegRef.current) rightLegRef.current.rotation.x = THREE.MathUtils.lerp(rightLegRef.current.rotation.x, 0.55, 0.25);
+      if (torsoRef.current) torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, -0.52, 0.25);
+      return;
+    }
+
+    if (torsoRef.current) torsoRef.current.rotation.x = THREE.MathUtils.lerp(torsoRef.current.rotation.x, 0, 0.2);
 
     const dx = position[0] - prevPosRef.current[0];
     const dz = position[2] - prevPosRef.current[2];
@@ -73,7 +157,7 @@ export function PlayerRig({
     prevPosRef.current = position;
     if (speed > 0.35) {
       stridePhaseRef.current += delta * Math.min(16, speed * 1.45);
-      const swing = Math.sin(stridePhaseRef.current) * 0.48;
+      const swing = Math.sin(stridePhaseRef.current) * 0.5;
       if (leftLegRef.current) leftLegRef.current.rotation.x = swing;
       if (rightLegRef.current) rightLegRef.current.rotation.x = -swing;
     } else {
@@ -83,233 +167,187 @@ export function PlayerRig({
   });
 
   const teamAccent = team === 0 ? '#2563eb' : '#dc2626';
-  const bodyScaleY = crouching ? 0.68 : 1.0;
+  const bodyScaleY = sliding ? 0.58 : crouching ? 0.72 : 1.0;
 
   return (
     <group ref={rootRef} position={position} rotation={[0, yaw, 0]} scale={[1, bodyScaleY, 1]}>
-      {/* Articulated Tactical Trousers + Holster + Boots */}
-      <group ref={leftLegRef} position={[-0.135, 0.82, 0]}>
-        <mesh position={[0, -0.2, 0]} castShadow>
-          <capsuleGeometry args={[0.088, 0.22, 6, 12]} />
-          <meshStandardMaterial color="#2a2f36" roughness={0.85} bumpMap={fabricMaps?.bumpMap} bumpScale={0.012} />
+      {/* Pelvis Block joining legs seamlessly */}
+      <mesh position={[0, 0.82, 0]} castShadow>
+        <boxGeometry args={[0.34, 0.14, 0.22]} />
+        <meshStandardMaterial color="#232830" roughness={0.85} normalMap={fabricMaps?.normalMap} />
+      </mesh>
+
+      {/* Left & Right Sculpted Legs + Armor Knee Guards + Contoured Combat Boots */}
+      <group ref={leftLegRef} position={[-0.12, 0.8, 0]}>
+        <LimbSpan from={[0, 0, 0]} to={[0, -0.37, 0.01]} rA={0.088} rB={0.074} color="#2b313a" normalMap={fabricMaps?.normalMap} />
+        <mesh position={[-0.075, -0.17, 0.01]} castShadow>
+          <boxGeometry args={[0.04, 0.15, 0.1]} />
+          <meshStandardMaterial color="#12161c" roughness={0.6} metalness={0.3} />
         </mesh>
-        <mesh position={[-0.075, -0.18, 0.01]} castShadow>
-          <boxGeometry args={[0.045, 0.16, 0.1]} />
-          <meshStandardMaterial color="#111827" roughness={0.6} metalness={0.25} />
+        <mesh position={[0, -0.37, 0.068]} castShadow>
+          <boxGeometry args={[0.11, 0.095, 0.045]} />
+          <meshStandardMaterial color="#141820" metalness={0.55} roughness={0.38} />
         </mesh>
-        <mesh position={[0, -0.39, 0.068]} castShadow>
-          <boxGeometry args={[0.115, 0.1, 0.05]} />
-          <meshStandardMaterial color="#111827" metalness={0.45} roughness={0.45} />
+        <LimbSpan from={[0, -0.37, 0.01]} to={[0, -0.71, -0.01]} rA={0.072} rB={0.058} color="#242932" normalMap={fabricMaps?.normalMap} />
+        {/* Molded Combat Boot + Toe Cap */}
+        <mesh position={[0, -0.74, 0.03]} castShadow>
+          <boxGeometry args={[0.118, 0.11, 0.22]} />
+          <meshStandardMaterial color="#0b0e14" roughness={0.86} metalness={0.2} />
         </mesh>
-        <mesh position={[0, -0.56, 0]} castShadow>
-          <capsuleGeometry args={[0.074, 0.2, 6, 12]} />
-          <meshStandardMaterial color="#242930" roughness={0.82} />
-        </mesh>
-        <mesh position={[0, -0.75, 0.035]} castShadow>
-          <boxGeometry args={[0.13, 0.12, 0.24]} />
-          <meshStandardMaterial color="#090d14" roughness={0.88} metalness={0.18} />
+        <mesh position={[0, -0.76, 0.13]} castShadow>
+          <sphereGeometry args={[0.062, 10, 8]} />
+          <meshStandardMaterial color="#0b0e14" roughness={0.86} />
         </mesh>
       </group>
 
-      <group ref={rightLegRef} position={[0.135, 0.82, 0]}>
-        <mesh position={[0, -0.2, 0]} castShadow>
-          <capsuleGeometry args={[0.088, 0.22, 6, 12]} />
-          <meshStandardMaterial color="#2a2f36" roughness={0.85} bumpMap={fabricMaps?.bumpMap} bumpScale={0.012} />
+      <group ref={rightLegRef} position={[0.12, 0.8, 0]}>
+        <LimbSpan from={[0, 0, 0]} to={[0, -0.37, 0.01]} rA={0.088} rB={0.074} color="#2b313a" normalMap={fabricMaps?.normalMap} />
+        <mesh position={[0, -0.37, 0.068]} castShadow>
+          <boxGeometry args={[0.11, 0.095, 0.045]} />
+          <meshStandardMaterial color="#141820" metalness={0.55} roughness={0.38} />
         </mesh>
-        <mesh position={[0, -0.39, 0.068]} castShadow>
-          <boxGeometry args={[0.115, 0.1, 0.05]} />
-          <meshStandardMaterial color="#111827" metalness={0.45} roughness={0.45} />
+        <LimbSpan from={[0, -0.37, 0.01]} to={[0, -0.71, -0.01]} rA={0.072} rB={0.058} color="#242932" normalMap={fabricMaps?.normalMap} />
+        <mesh position={[0, -0.74, 0.03]} castShadow>
+          <boxGeometry args={[0.118, 0.11, 0.22]} />
+          <meshStandardMaterial color="#0b0e14" roughness={0.86} metalness={0.2} />
         </mesh>
-        <mesh position={[0, -0.56, 0]} castShadow>
-          <capsuleGeometry args={[0.074, 0.2, 6, 12]} />
-          <meshStandardMaterial color="#242930" roughness={0.82} />
-        </mesh>
-        <mesh position={[0, -0.75, 0.035]} castShadow>
-          <boxGeometry args={[0.13, 0.12, 0.24]} />
-          <meshStandardMaterial color="#090d14" roughness={0.88} metalness={0.18} />
+        <mesh position={[0, -0.76, 0.13]} castShadow>
+          <sphereGeometry args={[0.062, 10, 8]} />
+          <meshStandardMaterial color="#0b0e14" roughness={0.86} />
         </mesh>
       </group>
 
       {/* Upper Body */}
       <group ref={torsoRef}>
-        {/* Utility Belt */}
+        {/* Utility Belt + Side Pouches */}
         <mesh position={[0, 0.86, 0]} castShadow>
-          <boxGeometry args={[0.42, 0.1, 0.26]} />
-          <meshStandardMaterial color="#0f141c" roughness={0.7} metalness={0.25} />
+          <boxGeometry args={[0.37, 0.085, 0.24]} />
+          <meshStandardMaterial color="#10141b" roughness={0.7} metalness={0.28} />
         </mesh>
 
-        {/* Olive/Charcoal Combat Shirt Torso */}
+        {/* Contoured Olive Combat Shirt Torso */}
         <mesh position={[0, 1.14, 0]} castShadow>
-          <boxGeometry args={[0.44, 0.52, 0.24]} />
-          <meshStandardMaterial color="#32373e" roughness={0.82} bumpMap={fabricMaps?.bumpMap} bumpScale={0.012} />
+          <cylinderGeometry args={[0.21, 0.175, 0.52, 14]} />
+          <meshStandardMaterial color="#3c4338" roughness={0.82} normalMap={fabricMaps?.normalMap} />
         </mesh>
 
-        {/* Matte Black Tactical Plate Carrier Vest (like deadshot.io!) */}
-        <mesh position={[0, 1.16, 0.022]} castShadow>
-          <boxGeometry args={[0.39, 0.43, 0.27]} />
+        {/* Beveled Extruded Ballistic Plate Carrier */}
+        <mesh geometry={chestGeo} position={[0, 1.16, 0]} castShadow>
           <meshStandardMaterial
-            color="#171a20"
-            roughness={0.68}
-            metalness={0.22}
+            color="#171b22"
+            roughness={0.58}
+            metalness={0.3}
             map={armorMaps?.map}
-            bumpMap={armorMaps?.bumpMap}
-            bumpScale={0.016}
+            normalMap={armorMaps?.normalMap}
           />
         </mesh>
-        {/* Front MOLLE Mag Pouches */}
-        {[-0.1, 0, 0.1].map((px, i) => (
-          <mesh key={i} position={[px, 1.03, 0.17]} castShadow>
-            <boxGeometry args={[0.078, 0.13, 0.058]} />
-            <meshStandardMaterial color="#0f1218" roughness={0.72} metalness={0.2} />
+        {/* Front 3x Magazine Pouches + Admin Chest Patch */}
+        {[-0.085, 0, 0.085].map((px, i) => (
+          <mesh key={i} position={[px, 1.04, 0.155]} castShadow>
+            <boxGeometry args={[0.068, 0.12, 0.048]} />
+            <meshStandardMaterial color="#0f131a" roughness={0.72} metalness={0.22} />
           </mesh>
         ))}
-        {/* Team Chest Patch (cleanly mounted inside carrier, no protruding bar) */}
-        <mesh position={[0.11, 1.29, 0.165]}>
-          <boxGeometry args={[0.095, 0.055, 0.018]} />
-          <meshStandardMaterial color={teamAccent} roughness={0.5} />
+        <mesh position={[0, 1.24, 0.158]}>
+          <boxGeometry args={[0.14, 0.055, 0.022]} />
+          <meshStandardMaterial color={teamAccent} roughness={0.48} />
         </mesh>
-        <mesh position={[-0.11, 1.29, 0.165]}>
-          <boxGeometry args={[0.095, 0.055, 0.018]} />
-          <meshStandardMaterial color={teamAccent} roughness={0.5} />
+
+        {/* Back Tactical Assault Pack + Comms Antenna */}
+        <mesh position={[0, 1.17, -0.17]} castShadow>
+          <boxGeometry args={[0.26, 0.34, 0.11]} />
+          <meshStandardMaterial color="#11151d" roughness={0.72} normalMap={armorMaps?.normalMap} />
         </mesh>
-        {/* Back Hydration Pack + Radio Antenna */}
-        <mesh position={[0, 1.18, -0.155]} castShadow>
-          <boxGeometry args={[0.28, 0.34, 0.1]} />
-          <meshStandardMaterial color="#0f1218" roughness={0.7} />
-        </mesh>
-        <mesh position={[-0.12, 1.46, -0.14]} rotation={[-0.1, 0, 0.08]}>
+        <mesh position={[-0.1, 1.46, -0.16]} rotation={[-0.1, 0, 0.08]}>
           <cylinderGeometry args={[0.004, 0.007, 0.24, 6]} />
-          <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+          <meshStandardMaterial color="#64748b" metalness={0.9} roughness={0.22} />
         </mesh>
 
         {rimMat && (
-          <mesh position={[0, 1.16, 0.01]} material={rimMat} scale={[1.07, 1.06, 1.1]}>
-            <boxGeometry args={[0.44, 0.48, 0.28]} />
-          </mesh>
+          <mesh geometry={chestGeo} position={[0, 1.16, 0]} material={rimMat} scale={[1.08, 1.07, 1.12]} />
         )}
 
-        {/* Arms: Seamless overlapping shoulder -> elbow -> forearm -> glove */}
+        {/* Seamless Multi-Joint Arms */}
         {idleSpin ? (
           <>
-            <group position={[-0.25, 1.32, 0]}>
-              <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[-0.03, -0.14, 0.02]} rotation={[0.06, 0, -0.14]} castShadow>
-                <capsuleGeometry args={[0.066, 0.22, 6, 10]} />
-                <meshStandardMaterial color="#2a2e34" roughness={0.82} />
-              </mesh>
-              <mesh position={[-0.055, -0.26, 0.035]}><sphereGeometry args={[0.064, 10, 10]} /><meshStandardMaterial color="#262a30" roughness={0.82} /></mesh>
-              <mesh position={[-0.065, -0.37, 0.065]} rotation={[-0.22, 0, -0.05]} castShadow>
-                <capsuleGeometry args={[0.058, 0.2, 6, 10]} />
-                <meshStandardMaterial color="#262a30" roughness={0.8} />
-              </mesh>
-              <mesh position={[-0.075, -0.49, 0.095]}><boxGeometry args={[0.076, 0.095, 0.088]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
-            </group>
-            <group position={[0.25, 1.32, 0]}>
-              <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[0.07, -0.04, 0.04]} rotation={[0.25, 0, 0.85]} castShadow>
-                <capsuleGeometry args={[0.066, 0.22, 6, 10]} />
-                <meshStandardMaterial color="#2a2e34" roughness={0.82} />
-              </mesh>
-              <mesh position={[0.15, -0.06, 0.07]}><sphereGeometry args={[0.062, 10, 10]} /><meshStandardMaterial color="#262a30" roughness={0.82} /></mesh>
-              <mesh position={[0.13, 0.06, 0.12]} rotation={[-0.45, 0, 0.24]} castShadow>
-                <capsuleGeometry args={[0.056, 0.22, 6, 10]} />
-                <meshStandardMaterial color="#262a30" roughness={0.8} />
-              </mesh>
-              <mesh position={[0.09, 0.17, 0.14]}><boxGeometry args={[0.076, 0.088, 0.082]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
-            </group>
-            <group position={[0.28, 1.48, 0.04]} rotation={[-0.78, 0.2, -0.15]} scale={[0.92, 0.92, 0.92]}>
+            <LimbSpan from={[-0.22, 1.32, 0]} to={[-0.27, 1.06, 0.02]} rA={0.076} rB={0.062} color="#3c4338" normalMap={fabricMaps?.normalMap} />
+            <LimbSpan from={[-0.27, 1.06, 0.02]} to={[-0.25, 0.83, 0.09]} rA={0.06} rB={0.048} color="#353c32" normalMap={fabricMaps?.normalMap} />
+            <mesh position={[-0.25, 0.8, 0.11]} castShadow><boxGeometry args={[0.068, 0.082, 0.078]} /><meshStandardMaterial color="#12161c" roughness={0.55} /></mesh>
+
+            <LimbSpan from={[0.22, 1.32, 0]} to={[0.31, 1.18, 0.06]} rA={0.076} rB={0.062} color="#3c4338" normalMap={fabricMaps?.normalMap} />
+            <LimbSpan from={[0.31, 1.18, 0.06]} to={[0.26, 1.38, 0.14]} rA={0.06} rB={0.048} color="#353c32" normalMap={fabricMaps?.normalMap} />
+            <mesh position={[0.24, 1.4, 0.15]} castShadow><boxGeometry args={[0.068, 0.078, 0.075]} /><meshStandardMaterial color="#12161c" roughness={0.55} /></mesh>
+
+            <group position={[0.25, 1.45, 0.03]} rotation={[-0.78, 0.18, -0.15]} scale={[0.92, 0.92, 0.92]}>
               <WeaponMesh weaponId={weaponId} activeSlot={activeSlot} skinId={skinId} />
             </group>
           </>
         ) : (
           <>
-            <group position={[-0.27, 1.32, 0]}>
-              <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[-0.02, -0.14, 0.06]} rotation={[-0.55, 0, 0.15]} castShadow>
-                <capsuleGeometry args={[0.064, 0.18, 6, 10]} />
-                <meshStandardMaterial color="#2a2e34" roughness={0.8} />
-              </mesh>
-              <mesh position={[0.11, -0.22, 0.23]} rotation={[1.22, 0, -0.68]} castShadow>
-                <capsuleGeometry args={[0.056, 0.2, 6, 10]} />
-                <meshStandardMaterial color="#0f172a" roughness={0.62} />
-              </mesh>
-            </group>
-            <group position={[0.27, 1.32, 0]}>
-              <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[0.02, -0.14, 0.05]} rotation={[-0.45, 0, -0.15]} castShadow>
-                <capsuleGeometry args={[0.064, 0.18, 6, 10]} />
-                <meshStandardMaterial color="#2a2e34" roughness={0.8} />
-              </mesh>
-              <mesh position={[-0.05, -0.22, 0.21]} rotation={[1.28, 0, 0.32]} castShadow>
-                <capsuleGeometry args={[0.056, 0.2, 6, 10]} />
-                <meshStandardMaterial color="#0f172a" roughness={0.62} />
-              </mesh>
-            </group>
-            <group position={[0.22, 1.24, 0.26]} rotation={[pitch, Math.PI, 0]}>
+            <LimbSpan from={[-0.22, 1.32, 0]} to={[-0.25, 1.14, 0.14]} rA={0.074} rB={0.06} color="#3c4338" normalMap={fabricMaps?.normalMap} />
+            <LimbSpan from={[-0.25, 1.14, 0.14]} to={[0.04, 1.22, 0.34]} rA={0.058} rB={0.046} color="#353c32" normalMap={fabricMaps?.normalMap} />
+            <LimbSpan from={[0.22, 1.32, 0]} to={[0.28, 1.15, 0.12]} rA={0.074} rB={0.06} color="#3c4338" normalMap={fabricMaps?.normalMap} />
+            <LimbSpan from={[0.28, 1.15, 0.12]} to={[0.18, 1.23, 0.25]} rA={0.058} rB={0.046} color="#353c32" normalMap={fabricMaps?.normalMap} />
+            <group position={[0.18, 1.24, 0.26]} rotation={[pitch, Math.PI, 0]}>
               <WeaponMesh weaponId={weaponId} activeSlot={activeSlot} skinId={skinId} />
             </group>
           </>
         )}
 
-        {/* Stylized Human Soldier Head, Eyes, Beard & Tactical Cap (matches deadshot.io!) */}
+        {/* Sculpted Ballistic FAST Helmet, Dual-Tube NVGs, Tactical Goggles & Balaclava */}
         <group position={[0, 1.56, 0]} rotation={[pitch * 0.45, 0, 0]}>
-          {/* Neck */}
           <mesh position={[0, -0.11, 0]}>
-            <cylinderGeometry args={[0.072, 0.088, 0.12, 12]} />
-            <meshStandardMaterial color="#d2a07a" roughness={0.72} />
+            <cylinderGeometry args={[0.072, 0.088, 0.13, 12]} />
+            <meshStandardMaterial color="#141820" roughness={0.85} />
           </mesh>
-          {/* Face Cranium */}
-          <mesh castShadow scale={[0.92, 1.06, 0.96]}>
-            <sphereGeometry args={[0.138, 18, 16]} />
+          {/* Face / Balaclava */}
+          <mesh castShadow scale={[0.92, 1.04, 0.96]}>
+            <sphereGeometry args={[0.136, 18, 16]} />
             <meshStandardMaterial color="#deb08c" roughness={0.68} />
           </mesh>
-          {/* Left & Right Eyes */}
-          <mesh position={[-0.045, 0.018, 0.122]}>
-            <sphereGeometry args={[0.016, 10, 8]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.35} />
+          <mesh position={[0, -0.052, 0.015]} scale={[0.95, 0.85, 0.98]}>
+            <sphereGeometry args={[0.135, 16, 12, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.64]} />
+            <meshStandardMaterial color="#181d25" roughness={0.86} normalMap={fabricMaps?.normalMap} />
           </mesh>
-          <mesh position={[-0.045, 0.018, 0.135]}>
-            <sphereGeometry args={[0.0085, 8, 8]} />
-            <meshStandardMaterial color="#1e1b18" roughness={0.2} />
+          {/* Ballistic FAST Helmet Dome */}
+          <mesh position={[0, 0.026, -0.01]} castShadow>
+            <sphereGeometry args={[0.155, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
+            <meshStandardMaterial color="#2c333b" roughness={0.48} metalness={0.35} normalMap={armorMaps?.normalMap} />
           </mesh>
-          <mesh position={[0.045, 0.018, 0.122]}>
-            <sphereGeometry args={[0.016, 10, 8]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.35} />
+          {/* Front NVG Bracket + Flipped Dual-Tube Night Vision Goggles */}
+          <mesh position={[0, 0.088, 0.145]}>
+            <boxGeometry args={[0.055, 0.045, 0.026]} />
+            <meshStandardMaterial color="#0b0e14" metalness={0.88} roughness={0.24} />
           </mesh>
-          <mesh position={[0.045, 0.018, 0.135]}>
-            <sphereGeometry args={[0.0085, 8, 8]} />
-            <meshStandardMaterial color="#1e1b18" roughness={0.2} />
+          {[-0.036, 0.036].map((gx, i) => (
+            <group key={i} position={[gx, 0.125, 0.16]} rotation={[-0.45, 0, 0]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.022, 0.024, 0.075, 12]} />
+                <meshStandardMaterial color="#11161d" metalness={0.82} roughness={0.28} />
+              </mesh>
+              <mesh position={[0, 0, 0.039]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.018, 0.018, 0.005, 12]} />
+                <meshPhysicalMaterial color="#10b981" emissive="#059669" emissiveIntensity={0.7} clearcoat={1} roughness={0.08} />
+              </mesh>
+            </group>
+          ))}
+          {/* Tactical Armored Visor Goggles */}
+          <mesh position={[0, 0.018, 0.112]}>
+            <cylinderGeometry args={[0.138, 0.135, 0.056, 16, 1, false, -0.88, 1.76]} />
+            <meshPhysicalMaterial color="#1e293b" metalness={0.6} roughness={0.12} clearcoat={1} />
           </mesh>
-          {/* Eyebrows & Nose */}
-          <mesh position={[-0.045, 0.042, 0.124]} rotation={[0, 0, 0.12]}>
-            <boxGeometry args={[0.036, 0.011, 0.014]} />
-            <meshStandardMaterial color="#2d1e16" roughness={0.85} />
+          {/* Earpro Comms Cups */}
+          <mesh position={[-0.152, 0.006, -0.01]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.046, 0.046, 0.036, 12]} />
+            <meshStandardMaterial color="#11161d" metalness={0.65} roughness={0.34} />
           </mesh>
-          <mesh position={[0.045, 0.042, 0.124]} rotation={[0, 0, -0.12]}>
-            <boxGeometry args={[0.036, 0.011, 0.014]} />
-            <meshStandardMaterial color="#2d1e16" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, -0.008, 0.136]} rotation={[-0.2, 0, 0]}>
-            <boxGeometry args={[0.022, 0.042, 0.028]} />
-            <meshStandardMaterial color="#d4a07a" roughness={0.7} />
-          </mesh>
-          {/* Trimmed Beard / Jaw Stubble */}
-          <mesh position={[0, -0.068, 0.04]} scale={[0.94, 0.72, 0.96]}>
-            <sphereGeometry args={[0.132, 16, 12, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58]} />
-            <meshStandardMaterial color="#3b261b" roughness={0.92} />
-          </mesh>
-          {/* Tactical Cap Crown + Visor Brim */}
-          <mesh position={[0, 0.054, -0.008]} castShadow>
-            <sphereGeometry args={[0.144, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
-            <meshStandardMaterial color="#16191f" roughness={0.78} />
-          </mesh>
-          <mesh position={[0, 0.056, 0.13]} rotation={[0.14, 0, 0]} castShadow>
-            <cylinderGeometry args={[0.12, 0.135, 0.018, 16, 1, false, -0.95, 1.9]} />
-            <meshStandardMaterial color="#111419" roughness={0.72} />
+          <mesh position={[0.152, 0.006, -0.01]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.046, 0.046, 0.036, 12]} />
+            <meshStandardMaterial color="#11161d" metalness={0.65} roughness={0.34} />
           </mesh>
 
           {rimMat && (
-            <mesh material={rimMat} scale={[1.12, 1.12, 1.12]}>
+            <mesh material={rimMat} scale={[1.14, 1.14, 1.14]}>
               <sphereGeometry args={[0.15, 14, 12]} />
             </mesh>
           )}

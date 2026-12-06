@@ -2,7 +2,7 @@ import { DEFAULT_MATCH_MODIFIERS, type ActiveSlot, type PublicUserDTO, type Weap
 import { useEffect, useState } from 'react';
 import { FirstPersonScene } from './game/FirstPersonScene.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from './game/netClient.js';
-import { api, getAuthToken, setAuthToken, type ChallengeGroup } from './lib/api.js';
+import { api, getAuthToken, setAuthToken } from './lib/api.js';
 import { useSettingsStore } from './lib/settingsStore.js';
 import { AuthGate } from './ui/AuthGate.js';
 import { LobbyLayout } from './ui/LobbyLayout.js';
@@ -12,17 +12,14 @@ import { SettingsModal } from './ui/SettingsModal.js';
 export function App() {
   const [user, setUser] = useState<PublicUserDTO | null>(null);
   const [booting, setBooting] = useState(true);
-  const [challenges, setChallenges] = useState<ChallengeGroup[]>([]);
   const [onlineCount, setOnlineCount] = useState(0);
   const [myIdHash, setMyIdHash] = useState(0);
   const [party, setParty] = useState<PartyState | null>(null);
-  const [partyChat, setPartyChat] = useState<Array<{ from: string; text: string }>>([]);
   const [privateRoom, setPrivateRoom] = useState<LobbyRoomSummary | null>(null);
   const [activeMatch, setActiveMatch] = useState<LobbyRoomSummary | null>(null);
   const [paused, setPaused] = useState(false);
   const [showPauseSettings, setShowPauseSettings] = useState(false);
   const [killfeed, setKillfeed] = useState<Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>>([]);
-  const [chatLines, setChatLines] = useState<Array<{ from: string; text: string }>>([]);
   const [hud, setHud] = useState<{
     hp: number;
     maxHp: number;
@@ -34,6 +31,9 @@ export function App() {
     alive: boolean;
     sliding: boolean;
     ads: boolean;
+    matchRemainingSec?: number;
+    teamScores?: [number, number];
+    reloadProgress?: number;
   }>({
     hp: 100,
     maxHp: 100,
@@ -44,7 +44,8 @@ export function App() {
     activeSlot: 0,
     alive: false,
     sliding: false,
-    ads: false
+    ads: false,
+    reloadProgress: 0
   });
 
   const setSettings = useSettingsStore((s) => s.setSettings);
@@ -60,7 +61,6 @@ export function App() {
       .getMe()
       .then((res) => {
         setUser(res.user);
-        setChallenges(res.challenges);
         setSettings(res.user.settings);
       })
       .catch(() => setAuthToken(null))
@@ -92,10 +92,14 @@ export function App() {
         setActiveMatch(room);
         setPrivateRoom(null);
         setPaused(false);
+        setHud((prev) => ({
+          ...prev,
+          matchRemainingSec: room.matchRemainingSec,
+          teamScores: room.teamScores,
+          reloadProgress: 0
+        }));
       }),
       netClient.on('party_state', (p) => setParty(p)),
-      netClient.on('party_chat', (m) => setPartyChat((prev) => [...prev.slice(-20), m])),
-      netClient.on('match_chat', (m) => setChatLines((prev) => [...prev.slice(-20), m])),
       netClient.on('killfeed', (k) => setKillfeed((prev) => [...prev.slice(-10), { id: Date.now() + Math.random(), ...k }]))
     ];
     void netClient.connect().catch(() => {});
@@ -130,7 +134,11 @@ export function App() {
   };
 
   if (booting) {
-    return <div className="flex h-full w-full items-center justify-center bg-[#0c0e12] text-sm font-bold text-slate-400">Loading Deadshot-OSS...</div>;
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#06080c] text-sm font-black tracking-[0.24em] text-slate-400">
+        LOADING BLACKSITE...
+      </div>
+    );
   }
 
   if (!user || !user.username) {
@@ -138,7 +146,12 @@ export function App() {
   }
 
   if (activeMatch) {
-    const matchRoom = { ...activeMatch, modifiers: activeMatch.modifiers ?? DEFAULT_MATCH_MODIFIERS };
+    const matchRoom = {
+      ...activeMatch,
+      modifiers: activeMatch.modifiers ?? DEFAULT_MATCH_MODIFIERS,
+      matchRemainingSec: hud.matchRemainingSec ?? activeMatch.matchRemainingSec,
+      teamScores: hud.teamScores ?? activeMatch.teamScores
+    };
     return (
       <>
         <FirstPersonScene
@@ -153,7 +166,6 @@ export function App() {
           room={matchRoom}
           hud={hud}
           killfeed={killfeed}
-          chatLines={chatLines}
           paused={paused}
           onResume={() => setPaused(false)}
           onOpenSettings={() => setShowPauseSettings(true)}
@@ -175,11 +187,9 @@ export function App() {
   return (
     <LobbyLayout
       user={user}
-      challenges={challenges}
       onlineCount={onlineCount}
       privateRoom={privateRoom}
       party={party}
-      partyChat={partyChat}
       onSignOut={handleSignOut}
       onUserUpdated={setUser}
       onJoinMatch={(room) => setActiveMatch(room)}

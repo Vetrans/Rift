@@ -15,7 +15,7 @@ const MOCK_USER: PublicUserDTO = {
   id: 'u1',
   email: 'rishi@gmail.com',
   username: 'Rishi00100',
-  clanTag: 'OSS',
+  clanTag: 'BLK',
   avatarUrl: null,
   coins: 500,
   stats: { gamesPlayed: 10, wins: 5, kills: 80, deaths: 40, headshots: 25 },
@@ -24,18 +24,47 @@ const MOCK_USER: PublicUserDTO = {
   createdAt: new Date().toISOString()
 };
 
-describe('Deadshot-OSS UI flows', () => {
+describe('BLACKSITE UI flows', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('blocks guest play on AuthGate and renders no guest button', () => {
+  it('blocks guest play on AuthGate and renders BLACKSITE branding', () => {
     render(<AuthGate user={null} onAuthenticated={() => {}} />);
+    expect(screen.getByText(/BLACK/i)).toBeTruthy();
     expect(screen.getByText(/Verified Google Email required/i)).toBeTruthy();
     expect(screen.queryByText(/play as guest/i)).toBeNull();
   });
 
-  it('renders Spawn/Respawn Class Selector with all 4 guns plus automatic Knife and 2 Frag Nades', () => {
+  it('renders streamlined BLACKSITE lobby without shop, locker, leaderboard, coins, challenges, or party chat', () => {
+    render(
+      <LobbyLayout
+        user={MOCK_USER}
+        onlineCount={12}
+        privateRoom={null}
+        party={{ code: 'PRT1', leaderId: 'u1', locked: false, memberIds: ['u1'] }}
+        onSignOut={() => {}}
+        onUserUpdated={() => {}}
+        onJoinMatch={() => {}}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Host Match' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('ROOM CODE')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'KNIFE' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'FRAG' })).toBeTruthy();
+
+    expect(screen.queryByText('SHOP')).toBeNull();
+    expect(screen.queryByText('LOCKER')).toBeNull();
+    expect(screen.queryByText('LEADERBOARD')).toBeNull();
+    expect(screen.queryByText('DAILY')).toBeNull();
+    expect(screen.queryByText('WEEKLY')).toBeNull();
+    expect(screen.queryByText('500')).toBeNull();
+    expect(screen.queryByPlaceholderText(/Type message/i)).toBeNull();
+    expect(screen.queryByText(/2 Maps/i)).toBeNull();
+  });
+
+  it('renders Spawn/Respawn Class Selector with all 4 guns plus Combat Knife and 2 Frag Nades', () => {
     const onSelect = vi.fn();
     render(
       <MatchHud
@@ -67,7 +96,6 @@ describe('Deadshot-OSS UI flows', () => {
           ads: false
         }}
         killfeed={[]}
-        chatLines={[]}
         paused={false}
         onResume={() => {}}
         onLeave={() => {}}
@@ -80,17 +108,16 @@ describe('Deadshot-OSS UI flows', () => {
     expect(screen.getByText('SMG')).toBeTruthy();
     expect(screen.getByText('Sniper Rifle')).toBeTruthy();
     expect(screen.getByText('Shotgun')).toBeTruthy();
-    expect(screen.getByText(/Knife \+ 2 Frag Nades/i)).toBeTruthy();
+    expect(screen.getByText(/Combat Knife \+ 2 Frag Nades/i)).toBeTruthy();
 
     fireEvent.click(screen.getByText('Sniper Rifle'));
     expect(onSelect).toHaveBeenCalledWith('sniper');
   });
 
-  it('renders Private Lobby with Ironworks & Outpost, FFA & TDM, and 14 Match Settings modifiers', () => {
+  it('renders Match Briefing lobby with Ironworks & Outpost, FFA & TDM, and Match Rules modifiers', () => {
     render(
       <LobbyLayout
         user={MOCK_USER}
-        challenges={[]}
         onlineCount={12}
         privateRoom={{
           id: 'r2',
@@ -110,7 +137,7 @@ describe('Deadshot-OSS UI flows', () => {
               userId: 'u1',
               idHash: 1,
               username: 'Rishi00100',
-              clanTag: 'OSS',
+              clanTag: 'BLK',
               team: 0,
               spectating: false,
               ready: false,
@@ -122,7 +149,6 @@ describe('Deadshot-OSS UI flows', () => {
           ]
         }}
         party={{ code: 'PRT1', leaderId: 'u1', locked: false, memberIds: ['u1'] }}
-        partyChat={[]}
         onSignOut={() => {}}
         onUserUpdated={() => {}}
         onJoinMatch={() => {}}
@@ -134,8 +160,8 @@ describe('Deadshot-OSS UI flows', () => {
     expect(screen.getByRole('button', { name: 'FFA' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'TDM' })).toBeTruthy();
 
-    fireEvent.click(screen.getByText('More Settings'));
-    expect(screen.getByText('MATCH SETTINGS')).toBeTruthy();
+    fireEvent.click(screen.getByText('Match Rules & Modifiers'));
+    expect(screen.getByText('MATCH RULES')).toBeTruthy();
     expect(screen.getByText('Slide Delay')).toBeTruthy();
     expect(screen.getByText('Infinite Ammo')).toBeTruthy();
   });
