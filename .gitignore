@@ -6,4 +6,5 @@ build/
 .superpowers/
 .worktrees/
 *.log
+*.tsbuildinfo
 coverage/

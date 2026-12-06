@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/server/package.json ./apps/server/
-RUN npm ci --workspace=@deadshot-oss/shared --workspace=@deadshot-oss/server
+RUN npm ci --include-workspace-root --workspace=@deadshot-oss/shared --workspace=@deadshot-oss/server
 
 COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
