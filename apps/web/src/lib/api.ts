@@ -1,14 +1,13 @@
-import type { InventoryItemDTO, PublicUserDTO, UserSettings } from '@rift/shared';
+import type { PublicUserDTO, UserSettings } from '@rift/shared';
 
 export const API_URL = (import.meta.env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3001';
 export const WS_URL = (import.meta.env?.VITE_WS_URL as string | undefined) ?? 'ws://localhost:3001';
 
 const TOKEN_KEY = 'rift_jwt';
-const LEGACY_TOKEN_KEY = 'ds_oss_jwt';
 
 export function getAuthToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(LEGACY_TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
@@ -16,7 +15,6 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null): void {
   try {
-    localStorage.removeItem(LEGACY_TOKEN_KEY);
     if (token) localStorage.setItem(TOKEN_KEY, token);
     else localStorage.removeItem(TOKEN_KEY);
   } catch {
@@ -40,20 +38,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export interface ChallengeGroup {
-  period: 'daily' | 'weekly';
-  resetAt: string;
-  tasks: Array<{
-    id: string;
-    title: string;
-    metric: string;
-    target: number;
-    progress: number;
-    rewardCoins: number;
-    claimed: boolean;
-  }>;
-}
-
 export const api = {
   googleLogin: (credential: string) =>
     request<{ token: string; user: PublicUserDTO }>('/api/auth/google', {
@@ -69,7 +53,7 @@ export const api = {
 
   getWsTicket: () => request<{ ticket: string }>('/api/auth/ws-ticket', { method: 'POST' }),
 
-  getMe: () => request<{ user: PublicUserDTO; challenges: ChallengeGroup[] }>('/api/profile/me'),
+  getMe: () => request<{ user: PublicUserDTO }>('/api/profile/me'),
 
   saveSettings: (settings: UserSettings) =>
     request<{ user: PublicUserDTO }>('/api/profile/settings', {
@@ -84,34 +68,6 @@ export const api = {
     }),
 
   deleteAccount: () => request<{ deleted: boolean }>('/api/profile/account', { method: 'DELETE' }),
-
-  claimChallenge: (period: 'daily' | 'weekly', taskId: string) =>
-    request<{ coins: number; tasks: ChallengeGroup['tasks'] }>('/api/profile/challenges/claim', {
-      method: 'POST',
-      body: JSON.stringify({ period, taskId })
-    }),
-
-  getLocker: () => request<{ items: InventoryItemDTO[] }>('/api/locker'),
-
-  equipItem: (itemId: string) =>
-    request<{ user: PublicUserDTO }>('/api/locker/equip', {
-      method: 'POST',
-      body: JSON.stringify({ itemId })
-    }),
-
-  tradeUp: (itemIds: string[]) =>
-    request<{ item: InventoryItemDTO }>('/api/locker/trade-up', {
-      method: 'POST',
-      body: JSON.stringify({ itemIds })
-    }),
-
-  spinPrizeWheel: () => request<{ coins: number; item: InventoryItemDTO }>('/api/shop/prize-wheel', { method: 'POST' }),
-
-  buyShopItem: (skinId: string) =>
-    request<{ coins: number; items: InventoryItemDTO[] }>('/api/shop/buy', {
-      method: 'POST',
-      body: JSON.stringify({ skinId })
-    }),
 
   getFriends: () =>
     request<{
@@ -130,11 +86,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ fromId, accept })
     }),
-
-  getLeaderboard: (period: 'daily' | 'weekly' | 'all', metric: 'kills' | 'wins', page = 0) =>
-    request<{
-      entries: Array<{ rank: number; username: string; kills: number; wins: number }>;
-    }>(`/api/leaderboard?period=${period}&metric=${metric}&page=${page}`),
 
   getPlayerCount: async () => {
     const res = await fetch(`${API_URL}/api/public/playercount`);

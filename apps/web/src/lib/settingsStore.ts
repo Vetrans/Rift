@@ -2,11 +2,10 @@ import { DEFAULT_KEYBINDS, DEFAULT_USER_SETTINGS, SettingsSchema, type UserSetti
 import { create } from 'zustand';
 
 const STORAGE_KEY = 'rift:settings:v1';
-const LEGACY_STORAGE_KEY = 'dsio_oss:settings:v1';
 
 function loadInitialSettings(): UserSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_USER_SETTINGS);
     const parsed = SettingsSchema.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : structuredClone(DEFAULT_USER_SETTINGS);

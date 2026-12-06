@@ -29,11 +29,7 @@ const KEYBIND_LABELS: Array<[string, string]> = [
   ['knife', 'Knife (Slot 3)'],
   ['frag', 'Frag Nade (Slot 4)'],
   ['fragAlt', 'Quick Frag Nade'],
-  ['scoreboard', 'Scoreboard'],
-  ['quickChat', 'Quick Chat'],
-  ['spray', 'Spray'],
-  ['chat', 'Match Chat'],
-  ['partyChat', 'Party Chat']
+  ['scoreboard', 'Scoreboard']
 ];
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
@@ -119,11 +115,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="flex h-[620px] w-full max-w-4xl overflow-hidden rounded-xl border border-white/15 bg-slate-900 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="flex h-[620px] w-full max-w-4xl overflow-hidden rounded-xl border border-white/10 bg-[#080b14] shadow-2xl">
         {/* Sidebar */}
-        <div className="flex w-48 shrink-0 flex-col border-r border-white/10 bg-slate-950/70 p-3">
-          <h2 className="mb-3 px-2 text-xs font-bold tracking-widest text-slate-400">SETTINGS</h2>
+        <div className="flex w-48 shrink-0 flex-col border-r border-white/10 bg-[#05070e]/90 p-3">
+          <h2 className="mb-3 px-2 text-xs font-bold tracking-[0.22em] text-cyan-400">SETTINGS</h2>
           <div className="flex flex-1 flex-col gap-1">
             {TABS.map((t) => (
               <button
@@ -132,8 +128,10 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   soundEngine.playUiClick();
                   setTab(t.id);
                 }}
-                className={`rounded-md px-3 py-2 text-left text-xs font-bold tracking-wider transition ${
-                  tab === t.id ? 'bg-sky-500 text-white' : 'text-slate-300 hover:bg-white/10'
+                className={`rounded-md px-3 py-2 text-left text-xs font-black tracking-wider transition ${
+                  tab === t.id
+                    ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/10'
                 }`}
               >
                 {t.label}
@@ -204,7 +202,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                       <button
                         onClick={() => setListeningKey(action)}
                         className={`min-w-32 rounded px-3 py-1.5 text-xs font-bold ${
-                          listeningKey === action ? 'bg-sky-500 text-white' : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                          listeningKey === action ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-200 hover:bg-white/20'
                         }`}
                       >
                         {listeningKey === action ? 'Press Key...' : s.keybinds[action] || 'Unbound'}
@@ -252,7 +250,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
             {tab === 'crosshair' && (
               <div className="space-y-4">
-                <div className="sticky top-0 z-10 flex h-28 items-center justify-center rounded-lg border border-white/15 bg-slate-950/90 backdrop-blur-md">
+                <div className="sticky top-0 z-10 flex h-28 items-center justify-center rounded-lg border border-white/10 bg-[#05070e]/90 backdrop-blur-md">
                   <canvas ref={canvasRef} width={220} height={96} />
                 </div>
                 <ToggleRow label="Static Crosshair" value={s.crosshair.staticCrosshair} onChange={(v) => store.updateCrosshair({ staticCrosshair: v })} />
@@ -273,7 +271,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <>
                 <div className="flex items-center justify-between rounded bg-white/5 px-4 py-2.5">
                   <span className="text-slate-300">Active Controller</span>
-                  <span className="text-xs font-mono text-sky-300">{gamepadName}</span>
+                  <span className="text-xs font-mono text-cyan-300">{gamepadName}</span>
                 </div>
                 <ToggleRow label="Enable Gamepad" value={s.controller.enableGamepad} onChange={(v) => store.updateController({ enableGamepad: v })} />
                 <SliderRow label="Horizontal Sensitivity" min={0.2} max={5} step={0.1} value={s.controller.horizontalSens} onChange={(v) => store.updateController({ horizontalSens: v })} />
@@ -295,7 +293,7 @@ function ToggleRow({ label, value, onChange }: { label: string; value: boolean; 
   return (
     <label className="flex cursor-pointer items-center justify-between rounded bg-white/5 px-4 py-2.5">
       <span className="text-slate-200">{label}</span>
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-sky-500" />
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-cyan-400" />
     </label>
   );
 }
@@ -319,7 +317,7 @@ function SliderRow({
     <div className="flex items-center justify-between gap-4 rounded bg-white/5 px-4 py-2.5">
       <span className="text-slate-200">{label}</span>
       <div className="flex items-center gap-3">
-        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-36 accent-sky-500" />
+        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-36 accent-cyan-400" />
         <span className="w-12 text-right font-mono text-xs text-slate-300">{value}</span>
       </div>
     </div>

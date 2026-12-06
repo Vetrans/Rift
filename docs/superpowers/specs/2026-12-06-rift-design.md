@@ -1,4 +1,4 @@
-# Deadshot-OSS — Open-Source 3D Browser FPS Design Specification
+# RIFT — Open-Source 3D Browser FPS Design Specification
 
 **Date:** 2026-12-06  
 **Workspace:** `c:\Users\hrish\Hrishabh\_myprojects\Web\Game`  
@@ -8,7 +8,7 @@
 
 ## 1. Intent & Why
 
-Build an open-source, community-contributable, \$0-hosted 3D multiplayer browser first-person shooter inspired by `deadshot.io`, delivering crisp WebGL2 gunplay, movement (slide, jump, crouch, ADS), lobbies, progression, and custom matches while keeping the codebase clean, modular, and easy for contributors to learn from and extend.
+Build an open-source, community-contributable, \$0-hosted 3D multiplayer browser first-person shooter inspired by `classic browser arena FPS games`, delivering crisp WebGL2 gunplay, movement (slide, jump, crouch, ADS), lobbies, progression, and custom matches while keeping the codebase clean, modular, and easy for contributors to learn from and extend.
 
 ---
 
@@ -16,7 +16,7 @@ Build an open-source, community-contributable, \$0-hosted 3D multiplayer browser
 
 ### Goals
 - **Mandatory Verified Google Email Authentication**: Only users with a verified Google email account (`email_verified === true`) can log in, enter the lobby, matchmake, or play. **No guest play** is allowed anywhere in the client or server.
-- **Deadshot-Grade 3D Feel (60–120 FPS)**: Stylized low-poly 3D arenas, first-person weapon viewmodels with ADS/scope zoom, bullet tracers, red enemy outlines, slide-momentum movement, hitmarkers, killfeed, and spatial Web Audio SFX.
+- **RIFT-Grade 3D Feel (60–120 FPS)**: Stylized low-poly 3D arenas, first-person weapon viewmodels with ADS/scope zoom, bullet tracers, red enemy outlines, slide-momentum movement, hitmarkers, killfeed, and spatial Web Audio SFX.
 - **Focused v1 Scope**:
   - **2 Maps**: 1 Big Map (`Ironworks`) + 1 Small Map (`Outpost`), each with **fixed, logical spawn/respawn points** aligned with map cover and lanes.
   - **4 Guns + Knife + 2 Frag Grenades**: On every spawn and respawn, the player selects 1 of 4 guns (`AR`, `SMG`, `Sniper`, `Shotgun`) and automatically spawns with a **Knife** and **2 Frag Nades** (refreshed on respawn). **No weapons or items drop when a player is killed.**
@@ -26,7 +26,7 @@ Build an open-source, community-contributable, \$0-hosted 3D multiplayer browser
 
 ### Non-Goals
 - No real-money payments, Gem purchasing, or pay-to-win mechanics (Shop & Prize Wheel run purely on earned in-game Coins).
-- No proprietary/ripped copyrighted assets from `deadshot.io`; all 3D geometry, textures, sprays, and Web Audio SFX are original procedural/CC0/generated assets.
+- No proprietary/ripped copyrighted assets from `classic browser arena FPS games`; all 3D geometry, textures, sprays, and Web Audio SFX are original procedural/CC0/generated assets.
 - No guest fallback or anonymous matchmaking.
 - No Domination, Kill Confirmed, CTF, or round-based 2v2 elimination in v1 (`FFA` and `TDM` only).
 - No dropped weapons, ammo packs, or grenade pickups on death.
@@ -148,7 +148,7 @@ Both maps define **static AABB + ramp colliders** in `packages/shared` (consumed
 
 ## 6. Deployment & Contributor Guide
 
-- **Local Dev**: `npm run dev` launches Vite (`:5173`) + Fastify/WS (`:3001`) connected to local MongoDB (`mongodb://localhost:27017/deadshot_oss`).
+- **Local Dev**: `npm run dev` launches Vite (`:5173`) + Fastify/WS (`:3001`) connected to local MongoDB (`mongodb://localhost:27017/rift`).
 - **Free Production Hosting**:
   - `apps/web` → **Vercel** or **Netlify** (free tier).
   - `apps/server` → **Oracle Cloud Always Free** / **Render** / **Fly.io** (`Dockerfile` included).
