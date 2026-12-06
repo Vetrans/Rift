@@ -10,6 +10,7 @@ export interface InventoryItemDoc extends Document {
   rarity: Rarity;
   wear: WearTier;
   acquiredAt: Date;
+  tradeLock?: string | null;
 }
 
 const InventoryItemSchema = new Schema<InventoryItemDoc>({
@@ -19,7 +20,8 @@ const InventoryItemSchema = new Schema<InventoryItemDoc>({
   skinId: { type: String, required: true },
   rarity: { type: String, enum: ['common', 'uncommon', 'rare', 'epic', 'legendary'], required: true },
   wear: { type: String, enum: ['scuffed', 'rugged', 'worn', 'clean', 'flawless'], required: true },
-  acquiredAt: { type: Date, default: Date.now }
+  acquiredAt: { type: Date, default: Date.now },
+  tradeLock: { type: String, default: null }
 });
 
 InventoryItemSchema.index({ userId: 1, rarity: 1, acquiredAt: -1 });

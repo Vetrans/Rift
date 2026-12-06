@@ -16,5 +16,11 @@ export function loadEnv(): ServerEnv {
   if (parsed.NODE_ENV === 'production' && !parsed.GOOGLE_CLIENT_ID) {
     throw new Error('GOOGLE_CLIENT_ID must be set in production');
   }
+  if (
+    parsed.NODE_ENV === 'production' &&
+    (!process.env.JWT_SECRET || parsed.JWT_SECRET === 'dev-only-secret-change-in-production-32chars')
+  ) {
+    throw new Error('JWT_SECRET must be set to a strong non-default value in production');
+  }
   return parsed;
 }

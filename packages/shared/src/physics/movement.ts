@@ -154,22 +154,38 @@ export function stepPlayerPhysics(
   const boxes = map.colliders.filter((c) => c.kind === 'box');
   const ramps = map.colliders.filter((c) => c.kind === 'ramp');
 
-  // Move X and resolve boxes
+  // Move X and resolve boxes + ramp sides
   state.pos.x += state.vel.x * dt;
   for (const b of boxes) {
-    if (state.pos.y < b.max.y - 0.15 && state.pos.y + playerHeight > b.min.y && overlapsXZ(state.pos.x, state.pos.z, b, PLAYER_RADIUS)) {
+    if (state.pos.y < b.max.y - 0.45 && state.pos.y + playerHeight > b.min.y && overlapsXZ(state.pos.x, state.pos.z, b, PLAYER_RADIUS)) {
       if (state.vel.x > 0) state.pos.x = b.min.x - PLAYER_RADIUS;
       else if (state.vel.x < 0) state.pos.x = b.max.x + PLAYER_RADIUS;
       state.vel.x = 0;
     }
   }
+  for (const r of ramps) {
+    const ry = getRampHeightAt(r, state.pos.x, state.pos.z);
+    if (ry !== null && state.pos.y < ry - 0.38 && state.pos.y + playerHeight > r.min.y && overlapsXZ(state.pos.x, state.pos.z, r, PLAYER_RADIUS)) {
+      if (state.vel.x > 0) state.pos.x = r.min.x - PLAYER_RADIUS;
+      else if (state.vel.x < 0) state.pos.x = r.max.x + PLAYER_RADIUS;
+      state.vel.x = 0;
+    }
+  }
 
-  // Move Z and resolve boxes
+  // Move Z and resolve boxes + ramp sides
   state.pos.z += state.vel.z * dt;
   for (const b of boxes) {
-    if (state.pos.y < b.max.y - 0.15 && state.pos.y + playerHeight > b.min.y && overlapsXZ(state.pos.x, state.pos.z, b, PLAYER_RADIUS)) {
+    if (state.pos.y < b.max.y - 0.45 && state.pos.y + playerHeight > b.min.y && overlapsXZ(state.pos.x, state.pos.z, b, PLAYER_RADIUS)) {
       if (state.vel.z > 0) state.pos.z = b.min.z - PLAYER_RADIUS;
       else if (state.vel.z < 0) state.pos.z = b.max.z + PLAYER_RADIUS;
+      state.vel.z = 0;
+    }
+  }
+  for (const r of ramps) {
+    const ry = getRampHeightAt(r, state.pos.x, state.pos.z);
+    if (ry !== null && state.pos.y < ry - 0.38 && state.pos.y + playerHeight > r.min.y && overlapsXZ(state.pos.x, state.pos.z, r, PLAYER_RADIUS)) {
+      if (state.vel.z > 0) state.pos.z = r.min.z - PLAYER_RADIUS;
+      else if (state.vel.z < 0) state.pos.z = r.max.z + PLAYER_RADIUS;
       state.vel.z = 0;
     }
   }

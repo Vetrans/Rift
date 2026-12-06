@@ -78,6 +78,8 @@ function MatchWorld({
   const activeSlotRef = useRef<ActiveSlot>(0);
   const seqRef = useRef(0);
   const recoilRef = useRef(0);
+  const mouseDownRef = useRef(false);
+  const lastShotAtRef = useRef(0);
   const predRef = useRef(new PredictionBuffer());
   const localStateRef = useRef<PlayerSimState>({
     id: 'local',
@@ -104,9 +106,30 @@ function MatchWorld({
   const viewmodelRef = useRef<THREE.Group>(null);
   const lastHudSyncRef = useRef(0);
 
+  const tryShootGun = () => {
+    const p = localStateRef.current;
+    if (!p.alive || activeSlotRef.current !== 0) return;
+    const spec = WEAPONS[p.weaponId];
+    const fireRateMult = room.modifiers.fireRateMult === 'very_fast' ? 1.8 : room.modifiers.fireRateMult === 'fast' ? 1.35 : 1.0;
+    const intervalMs = 60_000 / (spec.rpm * fireRateMult);
+    const now = performance.now();
+    if (now - lastShotAtRef.current < intervalMs) return;
+    if (!room.modifiers.infiniteAmmo && p.ammo <= 0) return;
+    lastShotAtRef.current = now;
+    netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
+    soundEngine.playShot(spec.id);
+    recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
+    pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
+  };
+
   // Pointer lock & mouse/keyboard listeners
   useEffect(() => {
     const dom = gl.domElement;
+    const isTyping = () => {
+      const tag = document.activeElement?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    };
+
     const onMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement !== dom || paused) return;
       const wSpec = WEAPONS[localStateRef.current.weaponId];
@@ -132,6 +155,7 @@ function MatchWorld({
         return;
       }
       if (e.button === 0) {
+        mouseDownRef.current = true;
         if (activeSlotRef.current === 2) {
           if (localStateRef.current.nadesLeft > 0) {
             netClient.sendJson({ type: 'throw_nade' });
@@ -143,23 +167,26 @@ function MatchWorld({
           netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, false);
           return;
         }
-        const spec = WEAPONS[localStateRef.current.weaponId];
-        if (localStateRef.current.ammo > 0) {
-          soundEngine.playShot(spec.id);
-          recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
-          pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
-          netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
-        }
+        tryShootGun();
       }
     };
 
     const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0) {
+        mouseDownRef.current = false;
+      }
       if (e.button === 2 && !settings.controls.toggleAds) {
         adsRef.current = false;
       }
     };
 
+    const onBlur = () => {
+      mouseDownRef.current = false;
+      keysRef.current.clear();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isTyping()) return;
       keysRef.current.add(e.code);
       if (paused) return;
       const kb = settings.keybinds;
@@ -188,6 +215,7 @@ function MatchWorld({
     window.addEventListener('mousemove', onMouseMove);
     dom.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     dom.addEventListener('contextmenu', onCtx);
@@ -195,16 +223,23 @@ function MatchWorld({
       window.removeEventListener('mousemove', onMouseMove);
       dom.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       dom.removeEventListener('contextmenu', onCtx);
     };
-  }, [gl.domElement, paused, settings]);
+  }, [gl.domElement, paused, settings, room.modifiers.fireRateMult, room.modifiers.infiniteAmmo]);
 
-  // Network snapshot subscription
+  // Network snapshot & match event subscriptions
   useEffect(() => {
-    netClient.setCallbacks({
-      onSnapshot: (snap) => {
+    const unsubs = [
+      netClient.on('spawned', () => {
+        activeSlotRef.current = 0;
+        adsRef.current = false;
+        recoilRef.current = 0;
+        predRef.current.clear();
+      }),
+      netClient.on('snapshot', (snap) => {
         const mine = snap.players.find((p) => p.idHash === myIdHash);
         if (mine) {
           const authState: PlayerSimState = {
@@ -212,12 +247,16 @@ function MatchWorld({
             pos: mine.pos,
             vel: mine.vel,
             hp: mine.hp,
+            maxHp: mine.maxHp ?? localStateRef.current.maxHp,
             alive: Boolean(mine.flags & 1),
             crouching: Boolean(mine.flags & 2),
             sliding: Boolean(mine.flags & 4),
             team: mine.flags & 8 ? 1 : 0,
+            grounded: Boolean(mine.flags & 16),
             weaponId: mine.weaponId,
-            ammo: mine.ammo
+            activeSlot: mine.activeSlot,
+            ammo: mine.ammo,
+            nadesLeft: mine.nadesLeft ?? localStateRef.current.nadesLeft
           };
           localStateRef.current = predRef.current.reconcile(
             authState,
@@ -228,26 +267,37 @@ function MatchWorld({
         }
         setRemotePlayers(snap.players.filter((p) => p.idHash !== myIdHash && Boolean(p.flags & 1)));
         setGrenades(snap.grenades);
-      },
-      onHit: (evt) => {
+      }),
+      netClient.on('hit', (evt) => {
         if (evt.attackerHash === myIdHash) {
           soundEngine.playHitmarker(evt.isHeadshot);
         }
-      },
-      onExplosion: () => {
+      }),
+      netClient.on('explosion', () => {
         soundEngine.playExplosion();
-      },
-      onTracer: (t) => {
+      }),
+      netClient.on('tracer', (t) => {
         if (!settings.video.fpBulletTracers) return;
         setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, expiresAt: performance.now() + 140 }]);
-      }
-    });
+      })
+    ];
+    return () => unsubs.forEach((u) => u());
   }, [myIdHash, room.mapId, room.modifiers, settings.video.fpBulletTracers]);
 
-  // Fixed 60 Hz client step + camera/viewmodel update
+  // Fixed 60 Hz client step + auto-fire + camera/viewmodel update
   const accumRef = useRef(0);
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
+    if (
+      mouseDownRef.current &&
+      !paused &&
+      localStateRef.current.alive &&
+      activeSlotRef.current === 0 &&
+      (localStateRef.current.weaponId === 'ar' || localStateRef.current.weaponId === 'smg') &&
+      document.pointerLockElement === gl.domElement
+    ) {
+      tryShootGun();
+    }
     accumRef.current += dt;
     const map = MAPS[room.mapId];
     const kb = settings.keybinds;

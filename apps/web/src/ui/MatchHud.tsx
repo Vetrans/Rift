@@ -48,6 +48,8 @@ export function MatchHud({
   useEffect(() => {
     const kb = settings.keybinds;
     const onDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
       if (e.code === kb.scoreboard) {
         e.preventDefault();
         setShowScoreboard(true);
@@ -171,6 +173,10 @@ export function MatchHud({
               autoFocus
               value={chatText}
               onChange={(e) => setChatText(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.code === 'Escape') setChatOpen(false);
+              }}
               placeholder="Say something..."
               className="w-72 rounded bg-black/75 px-3 py-1.5 text-xs text-white outline-none"
             />

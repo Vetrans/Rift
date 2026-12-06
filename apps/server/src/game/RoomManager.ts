@@ -165,6 +165,7 @@ export class RoomManager {
 
   private handleMatchEnded(room: MatchRoom): void {
     const all = room.getAllParticipants().filter((p) => !p.spectating);
+    if (!room.isRanked || all.length < 2 || !all.some((p) => p.kills > 0)) return;
     let winningTeam: 0 | 1 | null = null;
     let topFfaUserId: string | null = null;
     if (room.mode === 'tdm') {

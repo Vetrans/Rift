@@ -56,8 +56,13 @@ export function LobbyLayout({
   const [vetoMaps, setVetoMaps] = useState<MapId[]>([]);
   const [vetoModes, setVetoModes] = useState<GameMode[]>([]);
   const [lockerItems, setLockerItems] = useState<InventoryItemDTO[]>([]);
+  const [localChallenges, setLocalChallenges] = useState<ChallengeGroup[]>(challenges);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setLocalChallenges(challenges);
+  }, [challenges]);
 
   useEffect(() => {
     void api
@@ -66,7 +71,7 @@ export function LobbyLayout({
       .catch(() => {});
   }, []);
 
-  const activeChallenges = challenges.find((c) => c.period === challengePeriod)?.tasks ?? [];
+  const activeChallenges = localChallenges.find((c) => c.period === challengePeriod)?.tasks ?? [];
 
   const sendPartyChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,6 +199,9 @@ export function LobbyLayout({
                                 onClick={async () => {
                                   const res = await api.claimChallenge(challengePeriod, t.id);
                                   onUserUpdated({ ...user, coins: res.coins });
+                                  setLocalChallenges((prev) =>
+                                    prev.map((grp) => (grp.period === challengePeriod ? { ...grp, tasks: res.tasks } : grp))
+                                  );
                                 }}
                                 className="rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-slate-950"
                               >
@@ -395,17 +403,26 @@ export function LobbyLayout({
                 </button>
 
                 <div className="flex gap-2 pt-2">
+                  {privateRoom.hostUserId === user.id ? (
+                    <button
+                      onClick={() => netClient.sendJson({ type: 'start_match' })}
+                      className="flex-1 rounded-lg bg-sky-500 py-2.5 text-sm font-black uppercase text-white hover:bg-sky-400"
+                    >
+                      START MATCH
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => netClient.sendJson({ type: 'toggle_ready' })}
+                      className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-black uppercase text-white hover:bg-emerald-500"
+                    >
+                      {privateRoom.players.find((p) => p.userId === user.id)?.ready ? 'UNREADY' : 'READY'}
+                    </button>
+                  )}
                   <button
                     onClick={() => {
-                      netClient.sendJson({ type: 'start_match' });
-                      onJoinMatch(privateRoom);
+                      netClient.sendJson({ type: 'leave_room' });
+                      void onJoinMatch;
                     }}
-                    className="flex-1 rounded-lg bg-sky-500 py-2.5 text-sm font-black uppercase text-white hover:bg-sky-400"
-                  >
-                    READY / START
-                  </button>
-                  <button
-                    onClick={() => netClient.sendJson({ type: 'leave_room' })}
                     className="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-bold uppercase text-white hover:bg-rose-500"
                   >
                     Leave

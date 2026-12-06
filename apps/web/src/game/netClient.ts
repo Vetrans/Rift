@@ -87,29 +87,70 @@ export interface PartyState {
   memberIds: string[];
 }
 
+export interface NetEventMap {
+  welcome: { userId: string; idHash: number; username: string; serverTime?: number; party: PartyState; online: number };
+  lobby_state: LobbyRoomSummary;
+  match_joined: LobbyRoomSummary;
+  spawned: { weaponId: WeaponId; nadesLeft: number };
+  snapshot: SnapshotPacket;
+  hit: { attackerHash: number; damage: number; isHeadshot: boolean };
+  kill: { killerHash: number; victimHash: number; weaponCode: number; isHeadshot: boolean };
+  killfeed: { killer: string; victim: string; weaponCode: number; isHeadshot: boolean };
+  explosion: Vec3;
+  tracer: { shooterId: string; from: Vec3; to: Vec3 };
+  match_chat: { from: string; text: string };
+  party_state: PartyState;
+  party_chat: { from: string; text: string };
+  disconnect: undefined;
+}
+
 export interface NetCallbacks {
-  onWelcome?: (data: { userId: string; idHash: number; username: string; party: PartyState; online: number }) => void;
+  onWelcome?: (data: NetEventMap['welcome']) => void;
   onLobbyState?: (room: LobbyRoomSummary) => void;
   onMatchJoined?: (room: LobbyRoomSummary) => void;
-  onSpawned?: (data: { weaponId: WeaponId; nadesLeft: number }) => void;
+  onSpawned?: (data: NetEventMap['spawned']) => void;
   onSnapshot?: (snap: SnapshotPacket) => void;
-  onHit?: (evt: { attackerHash: number; damage: number; isHeadshot: boolean }) => void;
-  onKill?: (evt: { killerHash: number; victimHash: number; weaponCode: number; isHeadshot: boolean }) => void;
-  onKillfeed?: (evt: { killer: string; victim: string; weaponCode: number; isHeadshot: boolean }) => void;
+  onHit?: (evt: NetEventMap['hit']) => void;
+  onKill?: (evt: NetEventMap['kill']) => void;
+  onKillfeed?: (evt: NetEventMap['killfeed']) => void;
   onExplosion?: (pos: Vec3) => void;
-  onTracer?: (evt: { shooterId: string; from: Vec3; to: Vec3 }) => void;
-  onMatchChat?: (evt: { from: string; text: string }) => void;
+  onTracer?: (evt: NetEventMap['tracer']) => void;
+  onMatchChat?: (evt: NetEventMap['match_chat']) => void;
   onPartyState?: (party: PartyState) => void;
-  onPartyChat?: (evt: { from: string; text: string }) => void;
+  onPartyChat?: (evt: NetEventMap['party_chat']) => void;
   onDisconnect?: () => void;
 }
 
 export class GameNetClient {
   private ws: WebSocket | null = null;
   private callbacks: NetCallbacks = {};
+  private listeners = new Map<keyof NetEventMap, Set<(payload: never) => void>>();
+  private clockOffsetMs = 0;
 
   setCallbacks(cb: NetCallbacks) {
     this.callbacks = cb;
+  }
+
+  on<K extends keyof NetEventMap>(event: K, fn: (payload: NetEventMap[K]) => void): () => void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    const wrapped = fn as (payload: never) => void;
+    set.add(wrapped);
+    return () => {
+      set?.delete(wrapped);
+    };
+  }
+
+  private emit<K extends keyof NetEventMap>(event: K, payload: NetEventMap[K]): void {
+    const set = this.listeners.get(event);
+    if (set) {
+      for (const fn of Array.from(set)) {
+        (fn as (arg: NetEventMap[K]) => void)(payload);
+      }
+    }
   }
 
   async connect(): Promise<void> {
@@ -125,6 +166,7 @@ export class GameNetClient {
       ws.onclose = () => {
         this.ws = null;
         this.callbacks.onDisconnect?.();
+        this.emit('disconnect', undefined);
       };
       ws.onmessage = (ev) => {
         if (ev.data instanceof ArrayBuffer) {
@@ -160,7 +202,7 @@ export class GameNetClient {
 
   sendFire(seq: number, aimYaw: number, aimPitch: number, isAds: boolean): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(encodeFire({ seq, clientTime: Date.now(), aimYaw, aimPitch, isAds }));
+      this.ws.send(encodeFire({ seq, clientTime: Date.now() + this.clockOffsetMs, aimYaw, aimPitch, isAds }));
     }
   }
 
@@ -168,45 +210,83 @@ export class GameNetClient {
     if (u8.byteLength === 0) return;
     const type = u8[0];
     if (type === BIN_MSG.S2C_SNAPSHOT) {
-      this.callbacks.onSnapshot?.(decodeSnapshot(u8));
+      const snap = decodeSnapshot(u8);
+      this.callbacks.onSnapshot?.(snap);
+      this.emit('snapshot', snap);
     } else if (type === BIN_MSG.S2C_HIT_EVENT) {
-      this.callbacks.onHit?.(decodeHitEvent(u8));
+      const evt = decodeHitEvent(u8);
+      this.callbacks.onHit?.(evt);
+      this.emit('hit', evt);
     } else if (type === BIN_MSG.S2C_KILL_EVENT) {
-      this.callbacks.onKill?.(decodeKillEvent(u8));
+      const evt = decodeKillEvent(u8);
+      this.callbacks.onKill?.(evt);
+      this.emit('kill', evt);
     } else if (type === BIN_MSG.S2C_EXPLOSION) {
-      this.callbacks.onExplosion?.(decodeExplosion(u8));
+      const pos = decodeExplosion(u8);
+      this.callbacks.onExplosion?.(pos);
+      this.emit('explosion', pos);
     }
   }
 
   private handleJson(msg: Record<string, unknown>): void {
     switch (msg.type) {
-      case 'welcome':
-        this.callbacks.onWelcome?.(msg as Parameters<NonNullable<NetCallbacks['onWelcome']>>[0]);
+      case 'welcome': {
+        const w = msg as NetEventMap['welcome'];
+        if (typeof w.serverTime === 'number') {
+          this.clockOffsetMs = w.serverTime - Date.now();
+        }
+        this.callbacks.onWelcome?.(w);
+        this.emit('welcome', w);
         break;
-      case 'lobby_state':
-        this.callbacks.onLobbyState?.(msg.room as LobbyRoomSummary);
+      }
+      case 'lobby_state': {
+        const room = msg.room as LobbyRoomSummary;
+        this.callbacks.onLobbyState?.(room);
+        this.emit('lobby_state', room);
         break;
-      case 'match_joined':
-        this.callbacks.onMatchJoined?.(msg.room as LobbyRoomSummary);
+      }
+      case 'match_joined': {
+        const room = msg.room as LobbyRoomSummary;
+        this.callbacks.onMatchJoined?.(room);
+        this.emit('match_joined', room);
         break;
-      case 'spawned':
-        this.callbacks.onSpawned?.(msg as { weaponId: WeaponId; nadesLeft: number });
+      }
+      case 'spawned': {
+        const data = msg as NetEventMap['spawned'];
+        this.callbacks.onSpawned?.(data);
+        this.emit('spawned', data);
         break;
-      case 'killfeed':
-        this.callbacks.onKillfeed?.(msg as { killer: string; victim: string; weaponCode: number; isHeadshot: boolean });
+      }
+      case 'killfeed': {
+        const evt = msg as NetEventMap['killfeed'];
+        this.callbacks.onKillfeed?.(evt);
+        this.emit('killfeed', evt);
         break;
-      case 'tracer':
-        this.callbacks.onTracer?.(msg as { shooterId: string; from: Vec3; to: Vec3 });
+      }
+      case 'tracer': {
+        const evt = msg as NetEventMap['tracer'];
+        this.callbacks.onTracer?.(evt);
+        this.emit('tracer', evt);
         break;
-      case 'match_chat':
-        this.callbacks.onMatchChat?.(msg as { from: string; text: string });
+      }
+      case 'match_chat': {
+        const evt = msg as NetEventMap['match_chat'];
+        this.callbacks.onMatchChat?.(evt);
+        this.emit('match_chat', evt);
         break;
-      case 'party_state':
-        this.callbacks.onPartyState?.(msg.party as PartyState);
+      }
+      case 'party_state': {
+        const party = msg.party as PartyState;
+        this.callbacks.onPartyState?.(party);
+        this.emit('party_state', party);
         break;
-      case 'party_chat':
-        this.callbacks.onPartyChat?.(msg as { from: string; text: string });
+      }
+      case 'party_chat': {
+        const evt = msg as NetEventMap['party_chat'];
+        this.callbacks.onPartyChat?.(evt);
+        this.emit('party_chat', evt);
         break;
+      }
     }
   }
 }

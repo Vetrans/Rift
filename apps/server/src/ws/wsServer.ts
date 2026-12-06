@@ -1,10 +1,25 @@
-import type { GameMode, MapId, WeaponId } from '@deadshot-oss/shared';
+import { MAPS, WEAPONS, type GameMode, type MapId, type WeaponId } from '@deadshot-oss/shared';
 import type { FastifyInstance } from 'fastify';
 import { WebSocket, WebSocketServer } from 'ws';
+import { z } from 'zod';
 import { hashUserId, type MatchRoom } from '../game/Room.js';
 import { RoomManager } from '../game/RoomManager.js';
 import { UserModel } from '../models/User.js';
 import type { AuthService } from '../services/authService.js';
+
+const QueuePublicSchema = z.object({
+  vetoMaps: z.array(z.enum(['ironworks', 'outpost'])).optional(),
+  vetoModes: z.array(z.enum(['ffa', 'tdm'])).optional()
+});
+
+const CreatePrivateSchema = z.object({
+  mapId: z.enum(['ironworks', 'outpost']).default('ironworks'),
+  mode: z.enum(['ffa', 'tdm']).default('tdm')
+});
+
+const SelectClassSchema = z.object({
+  weaponId: z.enum(['ar', 'smg', 'sniper', 'shotgun'])
+});
 
 interface ConnectedClient {
   ws: WebSocket;
@@ -39,7 +54,15 @@ export function attachWebSocketServer(app: FastifyInstance) {
       return;
     }
 
-    const user = await UserModel.findById(userId);
+    let user;
+    try {
+      user = await UserModel.findById(userId);
+    } catch {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        ws.close(4500, 'Authentication lookup failed');
+      });
+      return;
+    }
     if (!user) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.close(4401, 'User not found');
@@ -48,10 +71,15 @@ export function attachWebSocketServer(app: FastifyInstance) {
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
+      const uid = user._id.toString();
+      const prevClient = clients.get(uid);
+      if (prevClient) {
+        prevClient.ws.close(4000, 'Replaced by newer connection');
+      }
       const client: ConnectedClient = {
         ws,
-        userId: user._id.toString(),
-        idHash: hashUserId(user._id.toString()),
+        userId: uid,
+        idHash: hashUserId(uid),
         username: user.username ?? user.email.split('@')[0],
         clanTag: user.clanTag,
         equippedSkins: user.equippedSkins
@@ -64,6 +92,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
         userId: client.userId,
         idHash: client.idHash,
         username: client.username,
+        serverTime: Date.now(),
         party,
         online: clients.size
       });
@@ -72,9 +101,13 @@ export function attachWebSocketServer(app: FastifyInstance) {
         if (isBinary) {
           const room = roomManager.getUserRoom(client.userId);
           if (!room) return;
-          const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
-          const events = room.handleBinaryMessage(client.userId, bytes);
-          broadcastRoomEvents(room, events);
+          try {
+            const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
+            const events = room.handleBinaryMessage(client.userId, bytes);
+            broadcastRoomEvents(room, events);
+          } catch {
+            // Ignore malformed binary packets
+          }
           return;
         }
         try {
@@ -86,10 +119,12 @@ export function attachWebSocketServer(app: FastifyInstance) {
       });
 
       ws.on('close', () => {
-        clients.delete(client.userId);
-        const leftRoom = roomManager.leaveCurrentRoom(client.userId);
-        if (leftRoom) broadcastRoomLobby(leftRoom);
-        roomManager.leaveParty(client.userId);
+        if (clients.get(client.userId) === client) {
+          clients.delete(client.userId);
+          const leftRoom = roomManager.leaveCurrentRoom(client.userId);
+          if (leftRoom) broadcastRoomLobby(leftRoom);
+          roomManager.leaveParty(client.userId);
+        }
       });
     });
   });
@@ -123,15 +158,27 @@ export function attachWebSocketServer(app: FastifyInstance) {
   function handleControlMessage(client: ConnectedClient, msg: Record<string, unknown>) {
     switch (msg.type) {
       case 'queue_public': {
+        const parsed = QueuePublicSchema.safeParse(msg);
+        if (!parsed.success) {
+          sendJson(client.ws, { type: 'error', message: 'Invalid queue preferences' });
+          return;
+        }
         const room = roomManager.findOrCreatePublicRoom({
-          vetoMaps: msg.vetoMaps as MapId[] | undefined,
-          vetoModes: msg.vetoModes as GameMode[] | undefined
+          vetoMaps: parsed.data.vetoMaps as MapId[] | undefined,
+          vetoModes: parsed.data.vetoModes as GameMode[] | undefined
         });
+        let partyTeam: 0 | 1 | undefined;
+        const party = roomManager.getUserParty(client.userId);
+        if (party && room.mode === 'tdm') {
+          const partyMate = room.getAllParticipants().find((p) => party.memberIds.includes(p.userId));
+          if (partyMate) partyTeam = partyMate.team;
+        }
         roomManager.assignUserToRoom(client.userId, room.id);
         room.addPlayer({
           userId: client.userId,
           username: client.username,
           clanTag: client.clanTag,
+          team: partyTeam,
           equippedSkins: client.equippedSkins
         });
         broadcastRoomLobby(room);
@@ -139,11 +186,14 @@ export function attachWebSocketServer(app: FastifyInstance) {
         break;
       }
       case 'create_private': {
-        const mapId = msg.mapId === 'outpost' ? 'outpost' : 'ironworks';
-        const mode = msg.mode === 'ffa' ? 'ffa' : 'tdm';
+        const parsed = CreatePrivateSchema.safeParse(msg);
+        if (!parsed.success) {
+          sendJson(client.ws, { type: 'error', message: 'Invalid lobby parameters' });
+          return;
+        }
         const room = roomManager.createRoom({
-          mapId,
-          mode,
+          mapId: parsed.data.mapId,
+          mode: parsed.data.mode,
           isPublic: false,
           isRanked: false,
           hostUserId: client.userId
@@ -165,6 +215,10 @@ export function attachWebSocketServer(app: FastifyInstance) {
           sendJson(client.ws, { type: 'error', message: 'Lobby not found' });
           return;
         }
+        if (room.playerCount >= MAPS[room.mapId].maxPlayers) {
+          sendJson(client.ws, { type: 'error', message: 'Lobby is full' });
+          return;
+        }
         roomManager.assignUserToRoom(client.userId, room.id);
         room.addPlayer({
           userId: client.userId,
@@ -182,7 +236,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
       }
       case 'lobby_update': {
         const room = roomManager.getUserRoom(client.userId);
-        if (!room || room.hostUserId !== client.userId) return;
+        if (!room || room.isPublic || room.isRanked || room.hostUserId !== client.userId) return;
         roomManager.updateRoomSettings(room, msg as Record<string, never>);
         broadcastRoomLobby(room);
         break;
@@ -190,7 +244,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
       case 'switch_team': {
         const room = roomManager.getUserRoom(client.userId);
         const p = room?.getParticipant(client.userId);
-        if (!room || !p) return;
+        if (!room || !p || room.isPublic || room.isRanked || room.started) return;
         p.spectating = false;
         p.team = p.team === 0 ? 1 : 0;
         p.state.team = p.team;
@@ -200,7 +254,7 @@ export function attachWebSocketServer(app: FastifyInstance) {
       case 'toggle_spectate': {
         const room = roomManager.getUserRoom(client.userId);
         const p = room?.getParticipant(client.userId);
-        if (!room || !p) return;
+        if (!room || !p || room.isPublic || room.isRanked) return;
         p.spectating = !p.spectating;
         broadcastRoomLobby(room);
         break;
@@ -215,10 +269,8 @@ export function attachWebSocketServer(app: FastifyInstance) {
       }
       case 'start_match': {
         const room = roomManager.getUserRoom(client.userId);
-        if (!room || room.hostUserId !== client.userId) return;
-        room.started = true;
-        room.ended = false;
-        room.matchRemainingSec = room.modifiers.timeLimitMin * 60;
+        if (!room || room.isPublic || room.isRanked || room.hostUserId !== client.userId) return;
+        room.resetForMatchStart();
         broadcastRoomLobby(room);
         for (const p of room.getAllParticipants()) {
           const c = clients.get(p.userId);
@@ -229,7 +281,9 @@ export function attachWebSocketServer(app: FastifyInstance) {
       case 'select_class': {
         const room = roomManager.getUserRoom(client.userId);
         if (!room) return;
-        const w = String(msg.weaponId ?? 'ar') as WeaponId;
+        const parsed = SelectClassSchema.safeParse(msg);
+        if (!parsed.success || !(parsed.data.weaponId in WEAPONS)) return;
+        const w = parsed.data.weaponId;
         if (room.selectWeaponAndSpawn(client.userId, w)) {
           sendJson(client.ws, { type: 'spawned', weaponId: w, nadesLeft: 2 });
         }

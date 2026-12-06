@@ -10,6 +10,7 @@ import {
   type WeaponId,
   type WearTier
 } from '@deadshot-oss/shared';
+import { randomUUID } from 'node:crypto';
 import mongoose, { type ClientSession } from 'mongoose';
 import { supportsTransactions } from '../db/connection.js';
 import { ChallengeProgressModel, type ChallengeTask } from '../models/ChallengeProgress.js';
@@ -147,45 +148,75 @@ export async function tradeUpSkins(userId: string, itemIds: string[]) {
   }
 
   return runWithOptionalTransaction(async (session) => {
-    const items = await InventoryItemModel.find({
-      _id: { $in: uniqueIds },
-      userId,
-      itemType: 'skin'
-    }).session(session);
-
-    if (items.length !== 6) {
-      throw new EconomyError(400, 'All 6 selected skins must exist in your locker');
+    const lockToken = session ? null : randomUUID();
+    if (lockToken) {
+      const lockRes = await InventoryItemModel.updateMany(
+        { _id: { $in: uniqueIds }, userId, itemType: 'skin', tradeLock: null },
+        { $set: { tradeLock: lockToken } }
+      );
+      if (lockRes.modifiedCount !== 6) {
+        await InventoryItemModel.updateMany(
+          { _id: { $in: uniqueIds }, tradeLock: lockToken },
+          { $set: { tradeLock: null } }
+        );
+        throw new EconomyError(409, 'Trade Up conflict; please retry');
+      }
     }
 
-    const baseRarity = items[0].rarity;
-    if (!items.every((i) => i.rarity === baseRarity)) {
-      throw new EconomyError(400, 'All 6 skins must share the exact same rarity');
-    }
-    if (baseRarity === 'legendary') {
-      throw new EconomyError(400, 'Legendary skins cannot be traded up further');
-    }
+    try {
+      const items = await InventoryItemModel.find({
+        _id: { $in: uniqueIds },
+        userId,
+        itemType: 'skin',
+        ...(lockToken ? { tradeLock: lockToken } : {})
+      }).session(session);
 
-    const nextRarity = RARITY_ORDER[RARITY_ORDER.indexOf(baseRarity) + 1];
-    const delRes = await InventoryItemModel.deleteMany({ _id: { $in: uniqueIds }, userId }).session(session);
-    if (delRes.deletedCount !== 6) {
-      throw new EconomyError(409, 'Trade Up conflict; please retry');
-    }
+      if (items.length !== 6) {
+        throw new EconomyError(400, 'All 6 selected skins must exist in your locker');
+      }
 
-    const rewardSkin = pickSkinByRarity(nextRarity);
-    const [minted] = await InventoryItemModel.create(
-      [
-        {
-          userId,
-          itemType: 'skin',
-          weaponId: rewardSkin.weaponId,
-          skinId: rewardSkin.id,
-          rarity: rewardSkin.rarity,
-          wear: randomWear()
-        }
-      ],
-      { session }
-    );
-    return { item: toInventoryDTO(minted) };
+      const baseRarity = items[0].rarity;
+      if (!items.every((i) => i.rarity === baseRarity)) {
+        throw new EconomyError(400, 'All 6 skins must share the exact same rarity');
+      }
+      if (baseRarity === 'legendary') {
+        throw new EconomyError(400, 'Legendary skins cannot be traded up further');
+      }
+
+      const nextRarity = RARITY_ORDER[RARITY_ORDER.indexOf(baseRarity) + 1];
+      const delRes = await InventoryItemModel.deleteMany({
+        _id: { $in: uniqueIds },
+        userId,
+        ...(lockToken ? { tradeLock: lockToken } : {})
+      }).session(session);
+      if (delRes.deletedCount !== 6) {
+        throw new EconomyError(409, 'Trade Up conflict; please retry');
+      }
+
+      const rewardSkin = pickSkinByRarity(nextRarity);
+      const [minted] = await InventoryItemModel.create(
+        [
+          {
+            userId,
+            itemType: 'skin',
+            weaponId: rewardSkin.weaponId,
+            skinId: rewardSkin.id,
+            rarity: rewardSkin.rarity,
+            wear: randomWear()
+          }
+        ],
+        { session }
+      );
+      return { item: toInventoryDTO(minted) };
+    } catch (err) {
+      if (lockToken) {
+        await InventoryItemModel.updateMany(
+          { _id: { $in: uniqueIds }, tradeLock: lockToken },
+          { $set: { tradeLock: null } }
+        );
+      }
+      throw err;
+    }
   });
 }
 
@@ -275,12 +306,21 @@ export async function claimChallenge(userId: string, period: 'daily' | 'weekly',
   if (task.claimed) throw new EconomyError(400, 'Challenge already claimed');
   if (task.progress < task.target) throw new EconomyError(400, 'Challenge not yet completed');
 
-  task.claimed = true;
-  await doc.save();
+  const updated = await ChallengeProgressModel.findOneAndUpdate(
+    {
+      userId,
+      period,
+      tasks: { $elemMatch: { id: taskId, claimed: false, progress: { $gte: task.target } } }
+    },
+    { $set: { 'tasks.$.claimed': true } },
+    { new: true }
+  );
+  if (!updated) throw new EconomyError(400, 'Challenge already claimed');
+
   const user = await UserModel.findByIdAndUpdate(
     userId,
     { $inc: { coins: task.rewardCoins } },
     { new: true }
   );
-  return { coins: user?.coins ?? 0, tasks: doc.tasks };
+  return { coins: user?.coins ?? 0, tasks: updated.tasks };
 }

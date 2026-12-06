@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_MATCH_MODIFIERS,
+  MAPS,
+  decodeInput,
+  decodeSnapshot,
+  encodeSnapshot,
+  selectLogicalSpawn,
+  stepGrenade,
+  stepPlayerPhysics,
+  type GrenadeSimState,
+  type PlayerInputFrame,
+  type PlayerSimState
+} from '../src/index.js';
+
+function makePlayer(overrides: Partial<PlayerSimState> = {}): PlayerSimState {
+  return {
+    id: 'p1',
+    idHash: 1,
+    team: 0,
+    pos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
+    yaw: 0,
+    pitch: 0,
+    grounded: true,
+    crouching: false,
+    sliding: false,
+    slideTimer: 0,
+    slideCooldown: 0,
+    hp: 100,
+    maxHp: 100,
+    alive: true,
+    weaponId: 'ar',
+    activeSlot: 0,
+    ammo: 30,
+    nadesLeft: 2,
+    reloadingUntil: 0,
+    ...overrides
+  };
+}
+
+function makeInput(overrides: Partial<PlayerInputFrame> = {}): PlayerInputFrame {
+  return {
+    seq: 1,
+    tick: 1,
+    yaw: 0,
+    pitch: 0,
+    forward: 0,
+    strafe: 0,
+    jump: false,
+    crouch: false,
+    slide: false,
+    ads: false,
+    activeSlot: 0,
+    ...overrides
+  };
+}
+
+describe('fix-pass shared physics, ramp traversal, grenade ramp bounce, and binary guards', () => {
+  it('allows walking smoothly up Outpost ramp onto central deck without getting trapped at lip, and blocks sideways clipping into ramp', () => {
+    const map = MAPS.outpost;
+    // Walk south (+z) up op_ramp_n (z: -8..-4, y: 0..2.2, x: -2.5..2.5) onto op_center_deck (z: -4..4, y: 0..2.2)
+    let p = makePlayer({ pos: { x: 0, y: 0, z: -9 }, yaw: Math.PI }); // yaw=PI faces +Z
+    for (let i = 0; i < 80; i++) {
+      p = stepPlayerPhysics(p, makeInput({ seq: i, yaw: Math.PI, forward: 1 }), map, DEFAULT_MATCH_MODIFIERS, 1 / 60);
+    }
+    expect(p.pos.z).toBeGreaterThan(-3.5);
+    expect(p.pos.y).toBeCloseTo(2.2, 1);
+
+    // Try walking sideways from x=-4, z=-5 (below ramp height) into high part of ramp -> should be blocked outside x <= -2.5
+    let side = makePlayer({ pos: { x: -3.2, y: 0, z: -4.5 }, yaw: -Math.PI / 2 }); // faces +X
+    for (let i = 0; i < 15; i++) {
+      side = stepPlayerPhysics(side, makeInput({ seq: i, yaw: -Math.PI / 2, forward: 1 }), map, DEFAULT_MATCH_MODIFIERS, 1 / 60);
+    }
+    expect(side.pos.x).toBeLessThanOrEqual(-2.5 - 0.35 + 0.02);
+  });
+
+  it('bounces grenades off ramp slopes instead of falling through them', () => {
+    const map = MAPS.outpost;
+    let nade: GrenadeSimState = {
+      id: 1,
+      ownerId: 'p1',
+      ownerHash: 1,
+      team: 0,
+      pos: { x: 0, y: 2.0, z: -6.0 },
+      vel: { x: 0, y: -8, z: 0 },
+      fuseRemaining: 2.5
+    };
+    let bounced = false;
+    for (let i = 0; i < 30; i++) {
+      const res = stepGrenade(nade, map, 1 / 60);
+      nade = res.nade;
+      if (nade.vel.y > 0) {
+        bounced = true;
+        break;
+      }
+    }
+    expect(bounced).toBe(true);
+    expect(nade.pos.y).toBeGreaterThan(0.9);
+  });
+
+  it('throws on truncated binary frames and preserves grounded, nadesLeft, and maxHp in S2C_SNAPSHOT', () => {
+    expect(() => decodeInput(new Uint8Array([0x01]))).toThrow();
+
+    const buf = encodeSnapshot({
+      serverTick: 10,
+      ackSeq: 5,
+      players: [
+        {
+          idHash: 99,
+          pos: { x: 1, y: 2, z: 3 },
+          vel: { x: 0, y: 0, z: 0 },
+          yaw: 0.5,
+          pitch: -0.2,
+          hp: 150,
+          maxHp: 200,
+          nadesLeft: 1,
+          flags: 0b00010001, // alive + grounded
+          weaponId: 'ar',
+          activeSlot: 0,
+          ammo: 25
+        }
+      ],
+      grenades: []
+    });
+    const decoded = decodeSnapshot(buf);
+    expect(decoded.players[0].maxHp).toBe(200);
+    expect(decoded.players[0].nadesLeft).toBe(1);
+    expect(Boolean(decoded.players[0].flags & 16)).toBe(true);
+  });
+
+  it('picks farthest fallback spawn when all fixed spawns are within 3m of alive players', () => {
+    const map = MAPS.outpost;
+    // Occupy all 4 alpha spawns: op_a1 (-19,-5), op_a2 (-19,5), op_a3 (-19,-14), op_a4 (-19,14)
+    const players = [
+      makePlayer({ id: 'e1', team: 1, pos: { x: -19, y: 0, z: -5 } }),
+      makePlayer({ id: 'e2', team: 1, pos: { x: -19, y: 0, z: 5 } }),
+      makePlayer({ id: 'e3', team: 1, pos: { x: -19, y: 0, z: -14 } }),
+      makePlayer({ id: 'e4', team: 1, pos: { x: -16.5, y: 0, z: 14 } }) // 2.5m away from op_a4 (farthest)
+    ];
+    const chosen = selectLogicalSpawn(map, 'tdm', 0, players);
+    expect(chosen.id).toBe('op_a4');
+  });
+});

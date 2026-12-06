@@ -118,6 +118,7 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
 
     // Position players in clear open lane for deterministic sniper headshot test
     p1.pos = { x: -10, y: 0, z: 6 };
+    p1.yaw = 0;
     p2.pos = { x: -10, y: 0, z: -6 };
     room.recordHistoryFrame(1000);
     // Simulate p2 stepping away 80ms later, while p1 fires at clientTime=1000 (lag comp!)

@@ -203,11 +203,22 @@ export function selectLogicalSpawn(
 
   let best = candidates[0];
   let bestScore = -Infinity;
+  let fallback = candidates[0];
+  let bestFallbackDist = -Infinity;
 
   for (const sp of candidates) {
+    let minAnyDist = Infinity;
+    for (const p of aliveAll) {
+      const d = Math.hypot(p.pos.x - sp.pos.x, p.pos.z - sp.pos.z);
+      if (d < minAnyDist) minAnyDist = d;
+    }
+    if (minAnyDist > bestFallbackDist) {
+      bestFallbackDist = minAnyDist;
+      fallback = sp;
+    }
+
     // Hard guard against telefragging / spawning right next to someone
-    const tooClose = aliveAll.some((p) => Math.hypot(p.pos.x - sp.pos.x, p.pos.z - sp.pos.z) < 3.0);
-    if (tooClose) continue;
+    if (minAnyDist < 3.0) continue;
 
     let minEnemyDist = 999;
     let visibleToEnemy = false;
@@ -243,5 +254,5 @@ export function selectLogicalSpawn(
     }
   }
 
-  return best;
+  return bestScore === -Infinity ? fallback : best;
 }

@@ -14,6 +14,7 @@ import {
   encodeKillEvent,
   encodeSnapshot,
   getPlayerEyeHeight,
+  raycastMap,
   raycastMapAndPlayers,
   selectLogicalSpawn,
   stepGrenade,
@@ -49,6 +50,8 @@ export interface RoomParticipant {
   respawnAllowedAt: number;
   lastAckSeq: number;
   lastInput?: PlayerInputFrame;
+  inputWindowStart?: number;
+  inputWindowCount?: number;
   equippedSkins: Record<WeaponId | 'spray', string>;
   state: PlayerSimState;
 }
@@ -218,8 +221,32 @@ export class MatchRoom {
       }
     };
     this.players.set(opts.userId, participant);
-    if (!this.hostUserId) this.hostUserId = opts.userId;
+    if (!this.isPublic && !this.hostUserId) this.hostUserId = opts.userId;
     return participant;
+  }
+
+  injectTestGrenade(nade: GrenadeSimState): void {
+    this.grenades.push(nade);
+  }
+
+  resetForMatchStart(): void {
+    this.started = true;
+    this.ended = false;
+    this.teamScores = [0, 0];
+    this.matchRemainingSec = this.modifiers.timeLimitMin * 60;
+    this.grenades = [];
+    this.history.length = 0;
+    for (const p of this.players.values()) {
+      p.kills = 0;
+      p.deaths = 0;
+      p.headshots = 0;
+      p.score = 0;
+      p.weaponKills = {};
+      p.respawnAllowedAt = 0;
+      p.state.alive = false;
+      p.state.hp = 0;
+      p.state.nadesLeft = FRAG_SPEC.initialCount;
+    }
   }
 
   removePlayer(userId: string): void {
@@ -310,15 +337,22 @@ export class MatchRoom {
 
     const eyeY = getPlayerEyeHeight(p.state);
     const dir = yawPitchToDir(p.state.yaw, p.state.pitch);
+    const eyeOrigin = {
+      x: p.state.pos.x,
+      y: p.state.pos.y + eyeY,
+      z: p.state.pos.z
+    };
+    const wallDist = raycastMap(eyeOrigin, dir, 0.6, this.map);
+    const spawnOffset = Math.max(0, wallDist - 0.16);
     const nade: GrenadeSimState = {
       id: this.nextNadeId++,
       ownerId: p.userId,
       ownerHash: p.idHash,
       team: p.team,
       pos: {
-        x: p.state.pos.x + dir.x * 0.6,
-        y: p.state.pos.y + eyeY + dir.y * 0.6,
-        z: p.state.pos.z + dir.z * 0.6
+        x: eyeOrigin.x + dir.x * spawnOffset,
+        y: eyeOrigin.y + dir.y * spawnOffset,
+        z: eyeOrigin.z + dir.z * spawnOffset
       },
       vel: {
         x: dir.x * FRAG_SPEC.throwSpeed + p.state.vel.x * 0.25,
@@ -367,6 +401,14 @@ export class MatchRoom {
       const frame = decodeInput(bytes);
       p.lastInput = frame;
       p.lastAckSeq = frame.seq;
+      if (!p.inputWindowStart || now - p.inputWindowStart >= 100) {
+        p.inputWindowStart = now;
+        p.inputWindowCount = 0;
+      }
+      if ((p.inputWindowCount ?? 0) >= 5) {
+        return [];
+      }
+      p.inputWindowCount = (p.inputWindowCount ?? 0) + 1;
       if (p.state.alive) {
         p.state = stepPlayerPhysics(p.state, frame, this.map, this.modifiers, 1 / 60);
       }
@@ -390,6 +432,10 @@ export class MatchRoom {
     now: number
   ): RoomEvent[] {
     if (!attacker.state.alive || this.ended) return [];
+    const rawDYaw = Math.abs(aimYaw - attacker.state.yaw) % (Math.PI * 2);
+    const dYaw = rawDYaw > Math.PI ? Math.PI * 2 - rawDYaw : rawDYaw;
+    const dPitch = Math.abs(aimPitch - attacker.state.pitch);
+    if (dYaw > 1.0 || dPitch > 1.0) return [];
     const events: RoomEvent[] = [];
 
     // Slot 1: Knife melee
@@ -450,9 +496,10 @@ export class MatchRoom {
       (t) => this.mode === 'ffa' || t.team !== attacker.team
     );
 
+    const zeroSpread = isAds && (attacker.state.grounded || this.modifiers.jumpAccuracy === 'perfect');
     for (let i = 0; i < spec.pellets; i++) {
-      const sy = aimYaw + (i === 0 && spec.pellets === 1 && isAds ? 0 : (Math.random() - 0.5) * 2 * spread);
-      const sp = aimPitch + (i === 0 && spec.pellets === 1 && isAds ? 0 : (Math.random() - 0.5) * 2 * spread);
+      const sy = aimYaw + (i === 0 && spec.pellets === 1 && zeroSpread ? 0 : (Math.random() - 0.5) * 2 * spread);
+      const sp = aimPitch + (i === 0 && spec.pellets === 1 && zeroSpread ? 0 : (Math.random() - 0.5) * 2 * spread);
       const dir = yawPitchToDir(sy, sp);
       const hit = raycastMapAndPlayers(origin, dir, spec.maxRange, this.map, targets, attacker.userId);
       const endPos = hit.playerHit?.hitPos ?? hit.mapHitPos ?? {
@@ -573,11 +620,16 @@ export class MatchRoom {
           if (!v.state.alive) continue;
           const isSelf = v.userId === res.nade.ownerId;
           if (!isSelf && this.mode === 'tdm' && v.team === res.nade.team) continue;
-          const dist = Math.hypot(
-            v.state.pos.x - res.nade.pos.x,
-            v.state.pos.y + 0.9 - res.nade.pos.y,
-            v.state.pos.z - res.nade.pos.z
-          );
+          const origin = { x: res.nade.pos.x, y: res.nade.pos.y + 0.1, z: res.nade.pos.z };
+          const targetChest = { x: v.state.pos.x, y: v.state.pos.y + 0.9, z: v.state.pos.z };
+          const dx = targetChest.x - origin.x;
+          const dy = targetChest.y - origin.y;
+          const dz = targetChest.z - origin.z;
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist > 0.05) {
+            const blockedAt = raycastMap(origin, { x: dx / dist, y: dy / dist, z: dz / dist }, dist, this.map);
+            if (blockedAt < dist - 0.15) continue;
+          }
           const dmg = computeGrenadeDamage(dist, isSelf);
           if (dmg > 0) {
             this.applyDamage(owner, v, dmg, false, 5, now, events);
@@ -628,14 +680,17 @@ export class MatchRoom {
         yaw: x.state.yaw,
         pitch: x.state.pitch,
         hp: Math.round(x.state.hp),
+        maxHp: Math.round(x.state.maxHp),
         flags:
           (x.state.alive ? 1 : 0) |
           (x.state.crouching ? 2 : 0) |
           (x.state.sliding ? 4 : 0) |
-          (x.team === 1 ? 8 : 0),
+          (x.team === 1 ? 8 : 0) |
+          (x.state.grounded ? 16 : 0),
         weaponId: x.state.weaponId,
         activeSlot: x.state.activeSlot,
-        ammo: x.state.ammo
+        ammo: x.state.ammo,
+        nadesLeft: x.state.nadesLeft
       })),
       grenades: this.grenades.map((g) => ({ id: g.id, pos: g.pos, vel: g.vel }))
     });

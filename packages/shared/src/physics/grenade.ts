@@ -19,6 +19,7 @@ export function stepGrenade(
 
   // Axis-separated integration with bounce restitution
   const boxes = map.colliders.filter((c) => c.kind === 'box');
+  const ramps = map.colliders.filter((c) => c.kind === 'ramp');
 
   next.pos.x += next.vel.x * dt;
   for (const b of boxes) {
@@ -68,6 +69,28 @@ export function stepGrenade(
       ) {
         next.pos.y = next.vel.y > 0 ? b.min.y - GRENADE_RADIUS : b.max.y + GRENADE_RADIUS;
         next.vel.y = -next.vel.y * FRAG_SPEC.restitution;
+      }
+    }
+  }
+
+  for (const r of ramps) {
+    if (
+      next.pos.x + GRENADE_RADIUS > r.min.x &&
+      next.pos.x - GRENADE_RADIUS < r.max.x &&
+      next.pos.z + GRENADE_RADIUS > r.min.z &&
+      next.pos.z - GRENADE_RADIUS < r.max.z
+    ) {
+      let frac = 0;
+      if (r.rampDir === '+x') frac = (next.pos.x - r.min.x) / Math.max(0.001, r.max.x - r.min.x);
+      else if (r.rampDir === '-x') frac = (r.max.x - next.pos.x) / Math.max(0.001, r.max.x - r.min.x);
+      else if (r.rampDir === '+z') frac = (next.pos.z - r.min.z) / Math.max(0.001, r.max.z - r.min.z);
+      else if (r.rampDir === '-z') frac = (r.max.z - next.pos.z) / Math.max(0.001, r.max.z - r.min.z);
+      const surfY = r.min.y + Math.max(0, Math.min(1, frac)) * (r.max.y - r.min.y);
+      if (next.pos.y <= surfY + GRENADE_RADIUS && next.pos.y >= r.min.y - GRENADE_RADIUS) {
+        next.pos.y = surfY + GRENADE_RADIUS;
+        if (next.vel.y < 0) next.vel.y = -next.vel.y * FRAG_SPEC.restitution;
+        next.vel.x *= 0.88;
+        next.vel.z *= 0.88;
       }
     }
   }

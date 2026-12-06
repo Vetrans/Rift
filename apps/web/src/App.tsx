@@ -70,8 +70,8 @@ export function App() {
   // Connect WebSocket once user has completed mandatory Google Auth + Username
   useEffect(() => {
     if (!user || !user.username) return;
-    netClient.setCallbacks({
-      onWelcome: (w) => {
+    const unsubs = [
+      netClient.on('welcome', (w) => {
         setMyIdHash(w.idHash);
         setParty(w.party);
         setOnlineCount(w.online);
@@ -79,31 +79,34 @@ export function App() {
         if (lobbyCode) {
           netClient.sendJson({ type: 'join_lobby', code: lobbyCode });
         }
-      },
-      onLobbyState: (room) => {
+      }),
+      netClient.on('lobby_state', (room) => {
         if (room.started && !room.ended) {
           setActiveMatch(room);
         } else {
           setPrivateRoom(room);
           setActiveMatch(null);
         }
-      },
-      onMatchJoined: (room) => {
+      }),
+      netClient.on('match_joined', (room) => {
         setActiveMatch(room);
         setPrivateRoom(null);
         setPaused(false);
-      },
-      onPartyState: (p) => setParty(p),
-      onPartyChat: (m) => setPartyChat((prev) => [...prev.slice(-20), m]),
-      onMatchChat: (m) => setChatLines((prev) => [...prev.slice(-20), m]),
-      onKillfeed: (k) => setKillfeed((prev) => [...prev.slice(-10), { id: Date.now() + Math.random(), ...k }])
-    });
+      }),
+      netClient.on('party_state', (p) => setParty(p)),
+      netClient.on('party_chat', (m) => setPartyChat((prev) => [...prev.slice(-20), m])),
+      netClient.on('match_chat', (m) => setChatLines((prev) => [...prev.slice(-20), m])),
+      netClient.on('killfeed', (k) => setKillfeed((prev) => [...prev.slice(-10), { id: Date.now() + Math.random(), ...k }]))
+    ];
     void netClient.connect().catch(() => {});
 
     const timer = setInterval(() => {
       void api.getPlayerCount().then((r) => setOnlineCount(r.online)).catch(() => {});
     }, 10000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      unsubs.forEach((u) => u());
+    };
   }, [user]);
 
   // Escape toggles pause menu while in match

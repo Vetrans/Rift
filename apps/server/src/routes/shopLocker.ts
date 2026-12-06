@@ -1,5 +1,6 @@
 import { TradeUpSchema } from '@deadshot-oss/shared';
 import type { FastifyInstance } from 'fastify';
+import mongoose from 'mongoose';
 import { InventoryItemModel, toInventoryDTO } from '../models/InventoryItem.js';
 import { toPublicUser, UserModel } from '../models/User.js';
 import type { AuthService } from '../services/authService.js';
@@ -16,7 +17,9 @@ export function registerShopLockerRoutes(app: FastifyInstance, authService: Auth
 
   app.post('/api/locker/equip', { preHandler: requireAuth }, async (req, reply) => {
     const { itemId } = (req.body ?? {}) as { itemId?: string };
-    if (!itemId) return reply.code(400).send({ error: 'itemId is required' });
+    if (!itemId || !mongoose.isValidObjectId(itemId)) {
+      return reply.code(400).send({ error: 'Valid itemId is required' });
+    }
 
     const userId = getAuthUserId(req);
     const item = await InventoryItemModel.findOne({ _id: itemId, userId });
@@ -34,7 +37,9 @@ export function registerShopLockerRoutes(app: FastifyInstance, authService: Auth
 
   app.post('/api/locker/trade-up', { preHandler: requireAuth }, async (req, reply) => {
     const parsed = TradeUpSchema.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'Exactly 6 itemIds are required' });
+    if (!parsed.success || !parsed.data.itemIds.every((id) => mongoose.isValidObjectId(id))) {
+      return reply.code(400).send({ error: 'Exactly 6 valid itemIds are required' });
+    }
     try {
       const result = await tradeUpSkins(getAuthUserId(req), parsed.data.itemIds);
       return reply.send(result);

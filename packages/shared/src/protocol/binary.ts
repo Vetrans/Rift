@@ -20,6 +20,13 @@ export function codeToWeapon(code: number): WeaponId {
   return CODE_TO_WEAPON[code] ?? 'ar';
 }
 
+function assertMinLength(u8: Uint8Array, minBytes: number, label: string): DataView {
+  if (u8.byteLength < minBytes) {
+    throw new RangeError(`${label}: truncated buffer (${u8.byteLength} < ${minBytes})`);
+  }
+  return new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+}
+
 export function encodeInput(frame: PlayerInputFrame): ArrayBuffer {
   const buf = new ArrayBuffer(20);
   const v = new DataView(buf);
@@ -44,9 +51,15 @@ export function encodeInput(frame: PlayerInputFrame): ArrayBuffer {
 
 export function decodeInput(buf: ArrayBuffer | Uint8Array): PlayerInputFrame {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const activeSlot = (v.getUint8(1) & 0x03) as ActiveSlot;
+  const v = assertMinLength(u8, 20, 'decodeInput');
+  const slotRaw = v.getUint8(1) & 0x03;
+  const activeSlot = (slotRaw > 2 ? 0 : slotRaw) as ActiveSlot;
   const bits = v.getUint16(2, true);
+  const yaw = v.getFloat32(12, true);
+  const pitch = v.getFloat32(16, true);
+  if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) {
+    throw new RangeError('decodeInput: non-finite yaw/pitch');
+  }
   return {
     activeSlot,
     forward: (bits & 1 ? 1 : 0) - (bits & 2 ? 1 : 0),
@@ -57,8 +70,8 @@ export function decodeInput(buf: ArrayBuffer | Uint8Array): PlayerInputFrame {
     ads: Boolean(bits & 128),
     seq: v.getUint32(4, true),
     tick: v.getUint32(8, true),
-    yaw: v.getFloat32(12, true),
-    pitch: v.getFloat32(16, true)
+    yaw,
+    pitch
   };
 }
 
@@ -84,13 +97,19 @@ export function encodeFire(pkt: FirePacket): ArrayBuffer {
 
 export function decodeFire(buf: ArrayBuffer | Uint8Array): FirePacket {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const v = assertMinLength(u8, 22, 'decodeFire');
+  const clientTime = v.getFloat64(6, true);
+  const aimYaw = v.getFloat32(14, true);
+  const aimPitch = v.getFloat32(18, true);
+  if (!Number.isFinite(clientTime) || !Number.isFinite(aimYaw) || !Number.isFinite(aimPitch)) {
+    throw new RangeError('decodeFire: non-finite aim/timestamp');
+  }
   return {
     isAds: v.getUint8(1) === 1,
     seq: v.getUint32(2, true),
-    clientTime: v.getFloat64(6, true),
-    aimYaw: v.getFloat32(14, true),
-    aimPitch: v.getFloat32(18, true)
+    clientTime,
+    aimYaw,
+    aimPitch
   };
 }
 
@@ -101,7 +120,9 @@ export interface SnapshotPlayerEntry {
   yaw: number;
   pitch: number;
   hp: number;
-  flags: number;
+  maxHp?: number;
+  nadesLeft?: number;
+  flags: number; // bit0=alive, bit1=crouching, bit2=sliding, bit3=team1, bit4=grounded
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
   ammo: number;
@@ -120,7 +141,7 @@ export interface SnapshotPacket {
   grenades: SnapshotGrenadeEntry[];
 }
 
-const PLAYER_STRIDE = 41;
+const PLAYER_STRIDE = 43;
 const GRENADE_STRIDE = 28;
 
 export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
@@ -149,6 +170,8 @@ export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
     v.setUint8(off + 38, WEAPON_TO_CODE[p.weaponId]);
     v.setUint8(off + 39, p.activeSlot);
     v.setUint8(off + 40, Math.max(0, Math.min(255, p.ammo)));
+    v.setUint8(off + 41, Math.max(1, Math.min(255, p.maxHp ?? 100)));
+    v.setUint8(off + 42, Math.max(0, Math.min(255, p.nadesLeft ?? 2)));
     off += PLAYER_STRIDE;
   }
 
@@ -167,9 +190,12 @@ export function encodeSnapshot(snap: SnapshotPacket): ArrayBuffer {
 
 export function decodeSnapshot(buf: ArrayBuffer | Uint8Array): SnapshotPacket {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const v = assertMinLength(u8, 11, 'decodeSnapshot');
   const playerCount = v.getUint8(1);
   const grenadeCount = v.getUint8(2);
+  const expected = 11 + playerCount * PLAYER_STRIDE + grenadeCount * GRENADE_STRIDE;
+  assertMinLength(u8, expected, 'decodeSnapshot:body');
+
   const serverTick = v.getUint32(3, true);
   const ackSeq = v.getUint32(7, true);
 
@@ -186,7 +212,9 @@ export function decodeSnapshot(buf: ArrayBuffer | Uint8Array): SnapshotPacket {
       flags: v.getUint8(off + 37),
       weaponId: codeToWeapon(v.getUint8(off + 38)),
       activeSlot: (v.getUint8(off + 39) & 0x03) as ActiveSlot,
-      ammo: v.getUint8(off + 40)
+      ammo: v.getUint8(off + 40),
+      maxHp: v.getUint8(off + 41),
+      nadesLeft: v.getUint8(off + 42)
     });
     off += PLAYER_STRIDE;
   }
@@ -224,7 +252,7 @@ export function encodeKillEvent(pkt: KillEventPacket): ArrayBuffer {
 
 export function decodeKillEvent(buf: ArrayBuffer | Uint8Array): KillEventPacket {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const v = assertMinLength(u8, 11, 'decodeKillEvent');
   return {
     weaponCode: v.getUint8(1),
     isHeadshot: v.getUint8(2) === 1,
@@ -245,7 +273,7 @@ export function encodeHitEvent(attackerHash: number, damage: number, isHeadshot:
 
 export function decodeHitEvent(buf: ArrayBuffer | Uint8Array): { attackerHash: number; damage: number; isHeadshot: boolean } {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const v = assertMinLength(u8, 7, 'decodeHitEvent');
   return {
     attackerHash: v.getUint32(1, true),
     damage: v.getUint8(5),
@@ -265,6 +293,6 @@ export function encodeExplosion(pos: Vec3): ArrayBuffer {
 
 export function decodeExplosion(buf: ArrayBuffer | Uint8Array): Vec3 {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const v = assertMinLength(u8, 13, 'decodeExplosion');
   return { x: v.getFloat32(1, true), y: v.getFloat32(5, true), z: v.getFloat32(9, true) };
 }
