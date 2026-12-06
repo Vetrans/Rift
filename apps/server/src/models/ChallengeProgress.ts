@@ -38,4 +38,5 @@ const ChallengeSchema = new Schema<ChallengeProgressDoc>({
 ChallengeSchema.index({ userId: 1, period: 1 }, { unique: true });
 
 export const ChallengeProgressModel =
-  mongoose.models.ChallengeProgress ?? mongoose.model<ChallengeProgressDoc>('ChallengeProgress', ChallengeSchema);
+  (mongoose.models.ChallengeProgress as mongoose.Model<ChallengeProgressDoc> | undefined) ??
+  mongoose.model<ChallengeProgressDoc>('ChallengeProgress', ChallengeSchema);

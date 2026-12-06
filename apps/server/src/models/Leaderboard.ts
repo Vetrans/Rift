@@ -24,4 +24,5 @@ LeaderboardSchema.index({ period: 1, bucketKey: 1, wins: -1 });
 LeaderboardSchema.index({ userId: 1, period: 1, bucketKey: 1 }, { unique: true });
 
 export const LeaderboardModel =
-  mongoose.models.Leaderboard ?? mongoose.model<LeaderboardDoc>('Leaderboard', LeaderboardSchema);
+  (mongoose.models.Leaderboard as mongoose.Model<LeaderboardDoc> | undefined) ??
+  mongoose.model<LeaderboardDoc>('Leaderboard', LeaderboardSchema);

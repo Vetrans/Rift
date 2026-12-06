@@ -3,8 +3,12 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { JWTVerifyGetKey } from 'jose';
-import { toPublicUser, UserModel } from './models/User.js';
-import { getAuthUserId, makeRequireAuth, registerAuthRoutes } from './routes/auth.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerFriendsRoutes } from './routes/friends.js';
+import { registerLeaderboardRoutes } from './routes/leaderboard.js';
+import { registerMatchmakingRoutes } from './routes/matchmaking.js';
+import { registerProfileRoutes } from './routes/profile.js';
+import { registerShopLockerRoutes } from './routes/shopLocker.js';
 import { AuthService } from './services/authService.js';
 
 export interface BuildAppOptions {
@@ -12,6 +16,8 @@ export interface BuildAppOptions {
   jwtSecret: string;
   corsOrigin: string;
   jwksOverride?: JWTVerifyGetKey;
+  getOnlineCount?: () => number;
+  isUserOnline?: (userId: string) => boolean;
 }
 
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
@@ -22,7 +28,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     origin: opts.corsOrigin.split(',').map((s) => s.trim()),
     credentials: false
   });
-  await app.register(rateLimit, { max: 180, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: 240, timeWindow: '1 minute' });
 
   const authService = new AuthService(opts.googleClientId, opts.jwtSecret, opts.jwksOverride);
   app.decorate('authService', authService);
@@ -30,13 +36,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   app.get('/api/health', async () => ({ ok: true, service: 'deadshot-oss-server' }));
 
   registerAuthRoutes(app, authService);
-
-  const requireAuth = makeRequireAuth(authService);
-  app.get('/api/profile/me', { preHandler: requireAuth }, async (req, reply) => {
-    const user = await UserModel.findById(getAuthUserId(req));
-    if (!user) return reply.code(404).send({ error: 'User not found' });
-    return { user: toPublicUser(user) };
-  });
+  registerProfileRoutes(app, authService);
+  registerShopLockerRoutes(app, authService);
+  registerFriendsRoutes(app, authService, opts.isUserOnline);
+  registerLeaderboardRoutes(app, authService);
+  registerMatchmakingRoutes(app, authService, opts.getOnlineCount);
 
   return app;
 }

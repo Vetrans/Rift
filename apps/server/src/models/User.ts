@@ -64,7 +64,9 @@ const UserSchema = new Schema<UserDoc>(
   { timestamps: true }
 );
 
-export const UserModel = mongoose.models.User ?? mongoose.model<UserDoc>('User', UserSchema);
+export const UserModel =
+  (mongoose.models.User as mongoose.Model<UserDoc> | undefined) ??
+  mongoose.model<UserDoc>('User', UserSchema);
 
 export function toPublicUser(u: UserDoc): PublicUserDTO {
   return {

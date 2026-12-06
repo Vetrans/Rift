@@ -25,7 +25,8 @@ const InventoryItemSchema = new Schema<InventoryItemDoc>({
 InventoryItemSchema.index({ userId: 1, rarity: 1, acquiredAt: -1 });
 
 export const InventoryItemModel =
-  mongoose.models.InventoryItem ?? mongoose.model<InventoryItemDoc>('InventoryItem', InventoryItemSchema);
+  (mongoose.models.InventoryItem as mongoose.Model<InventoryItemDoc> | undefined) ??
+  mongoose.model<InventoryItemDoc>('InventoryItem', InventoryItemSchema);
 
 export function toInventoryDTO(doc: InventoryItemDoc): InventoryItemDTO {
   return {
