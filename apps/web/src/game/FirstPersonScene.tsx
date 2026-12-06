@@ -192,7 +192,9 @@ function MatchWorld({
     const onMouseDown = (e: MouseEvent) => {
       if (paused) return;
       if (document.pointerLockElement !== dom) {
-        if (localStateRef.current.alive) dom.requestPointerLock?.();
+        if (localStateRef.current.alive) {
+          Promise.resolve(dom.requestPointerLock?.()).catch(() => {});
+        }
         return;
       }
       if (!localStateRef.current.alive) return;

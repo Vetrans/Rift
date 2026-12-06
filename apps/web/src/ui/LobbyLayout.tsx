@@ -109,7 +109,7 @@ export function LobbyLayout({
                 toneMapping: THREE.ACESFilmicToneMapping,
                 toneMappingExposure: 1.15
               }}
-              camera={{ position: [0.04, 1.16, 2.35], fov: 38 }}
+              camera={{ position: [0.04, 1.12, 2.78], fov: 40 }}
             >
               <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
             </Canvas>

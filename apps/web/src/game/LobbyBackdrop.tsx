@@ -98,13 +98,13 @@ export function LobbyBackdrop({ user, showcaseWeapon }: LobbyBackdropProps) {
 
   useEffect(() => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.12, 0);
+      camera.lookAt(0, 1.02, 0);
     }
   }, [camera]);
 
   useFrame((state) => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.12, 0);
+      camera.lookAt(0, 1.02, 0);
     }
     if (groupRef.current) {
       groupRef.current.rotation.y = -0.22 + Math.sin(state.clock.elapsedTime * 0.45) * 0.08;

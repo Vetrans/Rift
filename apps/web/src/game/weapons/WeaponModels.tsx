@@ -1,4 +1,5 @@
 import { SKINS, WEAR_ROUGHNESS, type ActiveSlot, type WeaponId, type WearTier } from '@deadshot-oss/shared';
+import * as THREE from 'three';
 import { getPbrMaps, getWeaponSkinTexture } from '../materials/pbrTextures.js';
 
 export interface WeaponAppearance {
@@ -42,7 +43,7 @@ function PicatinnyRail({ y, zStart, zEnd, slots = 6 }: { y: number; zStart: numb
   );
 }
 
-/** Open circular reflex/holo optic matching deadshot.io ADS sight clarity */
+/** Open hollow circular reflex/holo optic matching deadshot.io ADS sight clarity */
 function OpenReflexSight({
   y,
   z,
@@ -58,30 +59,17 @@ function OpenReflexSight({
     <group position={[0, y, z]}>
       {/* Low profile riser base */}
       <mesh position={[0, -0.013, 0]}>
-        <boxGeometry args={[0.032, 0.011, 0.044]} />
+        <boxGeometry args={[0.032, 0.01, 0.042]} />
         <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.28} />
       </mesh>
-      {/* Hollow circular optic ring */}
-      <mesh position={[0, 0.011, 0]}>
-        <torusGeometry args={[0.018, 0.003, 10, 22]} />
+      {/* Crisp hollow circular optic ring — zero opaque glass fill */}
+      <mesh position={[0, 0.013, 0]}>
+        <torusGeometry args={[0.021, 0.0028, 10, 24]} />
         <meshStandardMaterial color={frameColor} metalness={0.78} roughness={0.26} />
       </mesh>
-      {/* Tinted anti-reflective optic glass */}
-      <mesh position={[0, 0.011, 0]}>
-        <circleGeometry args={[0.0165, 18]} />
-        <meshPhysicalMaterial
-          color="#38bdf8"
-          transparent
-          opacity={0.14}
-          roughness={0.05}
-          metalness={0.1}
-          clearcoat={1}
-          side={2}
-        />
-      </mesh>
       {/* Crisp center red-dot reticle */}
-      <mesh position={[0, 0.011, 0]}>
-        <sphereGeometry args={[0.0021, 8, 8]} />
+      <mesh position={[0, 0.013, 0]}>
+        <sphereGeometry args={[0.002, 8, 8]} />
         <meshBasicMaterial color={sightColor} />
       </mesh>
     </group>
@@ -106,6 +94,35 @@ export function MuzzleFlash({ active, weaponId }: { active: boolean; weaponId: W
   );
 }
 
+function ArmSegment({
+  from,
+  to,
+  radiusA,
+  radiusB,
+  color,
+  bumpMap
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  radiusA: number;
+  radiusB: number;
+  color: string;
+  bumpMap?: THREE.CanvasTexture;
+}) {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return (
+    <mesh position={[mid.x, mid.y, mid.z]} quaternion={q} castShadow>
+      <cylinderGeometry args={[radiusB, radiusA, len, 14]} />
+      <meshStandardMaterial color={color} roughness={0.84} bumpMap={bumpMap} bumpScale={0.012} />
+    </mesh>
+  );
+}
+
 export function FirstPersonArms({
   activeSlot,
   leftHanded = false
@@ -120,46 +137,59 @@ export function FirstPersonArms({
   if (activeSlot === 1) {
     return (
       <group>
-        <group position={[0.04 * armSign, -0.09, 0.12]} rotation={[0.35, -0.18 * armSign, 0]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.042, 0.054, 0.3, 12]} />
-            <meshStandardMaterial color="#484b34" roughness={0.82} bumpMap={sleeveMaps?.bumpMap} bumpScale={0.012} />
-          </mesh>
-          <mesh position={[0, 0.145, 0]} castShadow>
-            <boxGeometry args={[0.058, 0.075, 0.068]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.25} />
-          </mesh>
-        </group>
+        <ArmSegment
+          from={[0.09 * armSign, -0.24, 0.2]}
+          to={[0.01 * armSign, -0.03, -0.06]}
+          radiusA={0.056}
+          radiusB={0.04}
+          color="#484b34"
+          bumpMap={sleeveMaps?.bumpMap}
+        />
+        <mesh position={[0.005 * armSign, -0.022, -0.07]} castShadow>
+          <boxGeometry args={[0.052, 0.062, 0.072]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.25} bumpMap={gripMaps?.bumpMap} bumpScale={0.01} />
+        </mesh>
       </group>
     );
   }
 
+  const leftHandPos: [number, number, number] = [-0.018 * armSign, -0.025, -0.24];
+  const rightHandPos: [number, number, number] = [0.006 * armSign, -0.062, 0.048];
+
   return (
     <group>
-      {/* Left Support Tactical Olive Sleeve + Gloved Hand cradling handguard cleanly */}
-      <group position={[-0.14 * armSign, -0.125, -0.08]} rotation={[1.32, 0.44 * armSign, -0.22 * armSign]}>
-        <mesh castShadow>
-          <cylinderGeometry args={[0.042, 0.056, 0.36, 12]} />
-          <meshStandardMaterial color="#484b34" roughness={0.84} bumpMap={sleeveMaps?.bumpMap} bumpScale={0.012} />
-        </mesh>
-        {/* Black armored tactical glove wrapping rail */}
-        <mesh position={[0, 0.18, -0.01]}>
-          <boxGeometry args={[0.062, 0.078, 0.066]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.35} bumpMap={gripMaps?.bumpMap} bumpScale={0.01} />
-        </mesh>
-      </group>
+      {/* Left Olive Tactical Sleeve connected flush into armored hand gripping handguard */}
+      <ArmSegment
+        from={[-0.22 * armSign, -0.25, 0.06]}
+        to={leftHandPos}
+        radiusA={0.058}
+        radiusB={0.042}
+        color="#4a4d34"
+        bumpMap={sleeveMaps?.bumpMap}
+      />
+      <mesh position={leftHandPos} castShadow>
+        <boxGeometry args={[0.064, 0.066, 0.088]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.35} bumpMap={gripMaps?.bumpMap} bumpScale={0.012} />
+      </mesh>
+      {/* Thumb wrapping upper side rail */}
+      <mesh position={[-0.038 * armSign, 0.014, -0.24]}>
+        <boxGeometry args={[0.022, 0.024, 0.052]} />
+        <meshStandardMaterial color="#111827" roughness={0.6} />
+      </mesh>
 
-      {/* Right Trigger Hand & Sleeve */}
-      <group position={[0.065 * armSign, -0.13, 0.14]} rotation={[1.15, -0.2 * armSign, 0.08 * armSign]}>
-        <mesh castShadow>
-          <cylinderGeometry args={[0.04, 0.052, 0.3, 12]} />
-          <meshStandardMaterial color="#484b34" roughness={0.84} bumpMap={sleeveMaps?.bumpMap} bumpScale={0.012} />
-        </mesh>
-        <mesh position={[0, 0.155, -0.01]}>
-          <boxGeometry args={[0.06, 0.078, 0.068]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.35} />
-        </mesh>
-      </group>
+      {/* Right Trigger Sleeve connected flush into pistol grip glove */}
+      <ArmSegment
+        from={[0.16 * armSign, -0.26, 0.25]}
+        to={rightHandPos}
+        radiusA={0.054}
+        radiusB={0.039}
+        color="#4a4d34"
+        bumpMap={sleeveMaps?.bumpMap}
+      />
+      <mesh position={rightHandPos} castShadow>
+        <boxGeometry args={[0.056, 0.076, 0.064]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.35} />
+      </mesh>
     </group>
   );
 }

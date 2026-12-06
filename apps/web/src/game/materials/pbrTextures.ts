@@ -305,3 +305,20 @@ export function getWeaponSkinTexture(skinId: string, primaryHex: string, accentH
   skinCache.set(key, tex);
   return tex;
 }
+
+let softParticleTex: THREE.CanvasTexture | null = null;
+export function getSoftParticleTexture(): THREE.CanvasTexture | null {
+  if (softParticleTex) return softParticleTex;
+  const pair = makeCanvas(64);
+  if (!pair) return null;
+  const [canvas, ctx] = pair;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  softParticleTex = new THREE.CanvasTexture(canvas);
+  softParticleTex.needsUpdate = true;
+  return softParticleTex;
+}

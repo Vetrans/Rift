@@ -163,14 +163,14 @@ export function PlayerRig({
             <meshStandardMaterial color="#0f1218" roughness={0.72} metalness={0.2} />
           </mesh>
         ))}
-        {/* Team Armband / Collar Accents */}
-        <mesh position={[-0.275, 1.24, 0]}>
-          <boxGeometry args={[0.095, 0.06, 0.14]} />
-          <meshStandardMaterial color={teamAccent} roughness={0.55} />
+        {/* Team Chest Patch (cleanly mounted inside carrier, no protruding bar) */}
+        <mesh position={[0.11, 1.29, 0.165]}>
+          <boxGeometry args={[0.095, 0.055, 0.018]} />
+          <meshStandardMaterial color={teamAccent} roughness={0.5} />
         </mesh>
-        <mesh position={[0.275, 1.24, 0]}>
-          <boxGeometry args={[0.095, 0.06, 0.14]} />
-          <meshStandardMaterial color={teamAccent} roughness={0.55} />
+        <mesh position={[-0.11, 1.29, 0.165]}>
+          <boxGeometry args={[0.095, 0.055, 0.018]} />
+          <meshStandardMaterial color={teamAccent} roughness={0.5} />
         </mesh>
         {/* Back Hydration Pack + Radio Antenna */}
         <mesh position={[0, 1.18, -0.155]} castShadow>
@@ -188,37 +188,36 @@ export function PlayerRig({
           </mesh>
         )}
 
-        {/* Arms: Lobby Hero Over-Shoulder Pose vs Match Ready Aim Pose */}
+        {/* Arms: Seamless overlapping shoulder -> elbow -> forearm -> glove */}
         {idleSpin ? (
           <>
-            {/* Left Arm relaxed with black glove */}
-            <group position={[-0.27, 1.32, 0]}>
+            <group position={[-0.25, 1.32, 0]}>
               <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[-0.04, -0.16, 0.02]} rotation={[0.08, 0, -0.14]} castShadow>
-                <capsuleGeometry args={[0.062, 0.22, 6, 10]} />
+              <mesh position={[-0.03, -0.14, 0.02]} rotation={[0.06, 0, -0.14]} castShadow>
+                <capsuleGeometry args={[0.066, 0.22, 6, 10]} />
                 <meshStandardMaterial color="#2a2e34" roughness={0.82} />
               </mesh>
-              <mesh position={[-0.08, -0.36, 0.08]} rotation={[-0.2, 0, -0.06]} castShadow>
-                <capsuleGeometry args={[0.055, 0.18, 6, 10]} />
+              <mesh position={[-0.055, -0.26, 0.035]}><sphereGeometry args={[0.064, 10, 10]} /><meshStandardMaterial color="#262a30" roughness={0.82} /></mesh>
+              <mesh position={[-0.065, -0.37, 0.065]} rotation={[-0.22, 0, -0.05]} castShadow>
+                <capsuleGeometry args={[0.058, 0.2, 6, 10]} />
                 <meshStandardMaterial color="#262a30" roughness={0.8} />
               </mesh>
-              <mesh position={[-0.09, -0.47, 0.11]}><boxGeometry args={[0.075, 0.09, 0.085]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
+              <mesh position={[-0.075, -0.49, 0.095]}><boxGeometry args={[0.076, 0.095, 0.088]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
             </group>
-            {/* Right Arm lifted gripping weapon slung over right shoulder */}
-            <group position={[0.27, 1.32, 0]}>
+            <group position={[0.25, 1.32, 0]}>
               <mesh castShadow><sphereGeometry args={[0.088, 12, 10]} /><meshStandardMaterial color="#32373e" roughness={0.8} /></mesh>
-              <mesh position={[0.08, -0.04, 0.06]} rotation={[0.35, 0, 0.85]} castShadow>
-                <capsuleGeometry args={[0.062, 0.2, 6, 10]} />
+              <mesh position={[0.07, -0.04, 0.04]} rotation={[0.25, 0, 0.85]} castShadow>
+                <capsuleGeometry args={[0.066, 0.22, 6, 10]} />
                 <meshStandardMaterial color="#2a2e34" roughness={0.82} />
               </mesh>
-              <mesh position={[0.14, 0.08, 0.14]} rotation={[-0.55, 0, 0.25]} castShadow>
-                <capsuleGeometry args={[0.054, 0.2, 6, 10]} />
+              <mesh position={[0.15, -0.06, 0.07]}><sphereGeometry args={[0.062, 10, 10]} /><meshStandardMaterial color="#262a30" roughness={0.82} /></mesh>
+              <mesh position={[0.13, 0.06, 0.12]} rotation={[-0.45, 0, 0.24]} castShadow>
+                <capsuleGeometry args={[0.056, 0.22, 6, 10]} />
                 <meshStandardMaterial color="#262a30" roughness={0.8} />
               </mesh>
-              <mesh position={[0.09, 0.16, 0.16]}><boxGeometry args={[0.075, 0.085, 0.08]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
+              <mesh position={[0.09, 0.17, 0.14]}><boxGeometry args={[0.076, 0.088, 0.082]} /><meshStandardMaterial color="#0b0e14" roughness={0.55} /></mesh>
             </group>
-            {/* Weapon slung diagonally over right shoulder (step_2_shot_1!) */}
-            <group position={[0.3, 1.54, 0.05]} rotation={[-0.82, 0.22, -0.18]}>
+            <group position={[0.28, 1.48, 0.04]} rotation={[-0.78, 0.2, -0.15]} scale={[0.92, 0.92, 0.92]}>
               <WeaponMesh weaponId={weaponId} activeSlot={activeSlot} skinId={skinId} />
             </group>
           </>
