@@ -13,7 +13,7 @@ export function registerMatchmakingRoutes(
     done(null, body);
   });
 
-  // Raw RTT ping target matching Deadshot's /rp pattern
+  // Raw RTT ping probe endpoint for latency checks
   app.post('/rp', async (_req, reply) => {
     return reply.type('text/plain').send('pong');
   });

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTVerifyGetKey } from 'jose';
-import { SKINS, SPRAYS } from '@deadshot-oss/shared';
+import { SKINS, SPRAYS } from '@rift/shared';
 import { ChallengeProgressModel, type ChallengeTask } from '../models/ChallengeProgress.js';
 import { InventoryItemModel } from '../models/InventoryItem.js';
 import { UserModel, type UserDoc } from '../models/User.js';

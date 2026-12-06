@@ -1,4 +1,4 @@
-import { SKINS, WEAR_ROUGHNESS, type ActiveSlot, type WeaponId, type WearTier } from '@deadshot-oss/shared';
+import { SKINS, WEAR_ROUGHNESS, type ActiveSlot, type WeaponId, type WearTier } from '@rift/shared';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { getPbrMaps } from '../materials/pbrTextures.js';

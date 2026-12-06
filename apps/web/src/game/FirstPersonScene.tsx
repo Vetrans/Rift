@@ -9,12 +9,12 @@ import {
   type SnapshotPacket,
   type Vec3,
   type WeaponId
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { MAPS } from '@deadshot-oss/shared';
+import { MAPS } from '@rift/shared';
 import { soundEngine } from '../lib/audio.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
 import { MapRenderer } from './maps/MapRenderer.js';

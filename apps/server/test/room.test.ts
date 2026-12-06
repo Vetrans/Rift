@@ -8,7 +8,7 @@ import {
   encodeFire,
   encodeInput,
   decodeSnapshot
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { buildApp } from '../src/app.js';
 import { MatchRoom } from '../src/game/Room.js';
 import { UserModel } from '../src/models/User.js';
@@ -16,7 +16,7 @@ import { attachWebSocketServer } from '../src/ws/wsServer.js';
 
 const TEST_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
 const TEST_JWT_SECRET = 'test-secret-key-at-least-32-characters-long';
-const TEST_DB_URI = process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/deadshot_oss_test';
+const TEST_DB_URI = process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/rift_test';
 
 describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS auth gate', () => {
   let privateKey: CryptoKey;

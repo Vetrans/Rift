@@ -1,4 +1,4 @@
-import type { InventoryItemDTO, Rarity, WeaponId, WearTier } from '@deadshot-oss/shared';
+import type { InventoryItemDTO, Rarity, WeaponId, WearTier } from '@rift/shared';
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 
 export interface InventoryItemDoc extends Document {

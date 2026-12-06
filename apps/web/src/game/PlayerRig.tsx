@@ -1,4 +1,4 @@
-import type { ActiveSlot, TeamId, WeaponId } from '@deadshot-oss/shared';
+import type { ActiveSlot, TeamId, WeaponId } from '@rift/shared';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';

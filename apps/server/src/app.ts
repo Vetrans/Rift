@@ -33,7 +33,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const authService = new AuthService(opts.googleClientId, opts.jwtSecret, opts.jwksOverride);
   app.decorate('authService', authService);
 
-  app.get('/api/health', async () => ({ ok: true, service: 'blacksite-server' }));
+  app.get('/api/health', async () => ({ ok: true, service: 'rift-server' }));
 
   registerAuthRoutes(app, authService);
   registerProfileRoutes(app, authService);

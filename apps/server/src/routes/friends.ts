@@ -1,4 +1,4 @@
-import { FriendActionSchema } from '@deadshot-oss/shared';
+import { FriendActionSchema } from '@rift/shared';
 import type { FastifyInstance } from 'fastify';
 import mongoose from 'mongoose';
 import { UserModel } from '../models/User.js';

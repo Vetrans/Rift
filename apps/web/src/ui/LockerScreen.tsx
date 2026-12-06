@@ -1,4 +1,4 @@
-import { RARITY_COLORS, SKINS, SPRAYS, type InventoryItemDTO, type PublicUserDTO } from '@deadshot-oss/shared';
+import { RARITY_COLORS, SKINS, SPRAYS, type InventoryItemDTO, type PublicUserDTO } from '@rift/shared';
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { soundEngine } from '../lib/audio.js';

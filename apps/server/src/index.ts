@@ -23,7 +23,7 @@ async function main() {
   isOnline = wsHub.isUserOnline;
 
   const address = await app.listen({ port: env.PORT, host: '0.0.0.0' });
-  console.log(`[deadshot-oss-server] listening on ${address}`);
+  console.log(`[rift-server] listening on ${address}`);
 
   const shutdown = async () => {
     wsHub.close();

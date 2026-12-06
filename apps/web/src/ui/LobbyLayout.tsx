@@ -1,7 +1,6 @@
 import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
-  WEAPON_LIST,
   WEAPONS,
   type ActiveSlot,
   type GameMode,
@@ -9,9 +8,9 @@ import {
   type MatchModifiers,
   type PublicUserDTO,
   type WeaponId
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { Canvas } from '@react-three/fiber';
-import { Copy, Crosshair, Settings, Shield, Users } from 'lucide-react';
+import { Copy, Settings, Shield, Users } from 'lucide-react';
 import { useState } from 'react';
 import * as THREE from 'three';
 import { BlurredArenaDiorama, LobbyBackdrop } from '../game/LobbyBackdrop.js';
@@ -19,6 +18,7 @@ import { netClient, type LobbyRoomSummary, type PartyState } from '../game/netCl
 import { soundEngine } from '../lib/audio.js';
 import { AccountModal } from './AccountModal.js';
 import { FriendsDrawer } from './FriendsDrawer.js';
+import { RiftWordmark } from './RiftLogo.js';
 import { SettingsModal } from './SettingsModal.js';
 
 interface LobbyLayoutProps {
@@ -72,8 +72,8 @@ export function LobbyLayout({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#06080c] text-slate-100">
-      {/* Fullscreen 3D Safehouse Street Diorama + Illuminated Operator Stage */}
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#05070e] text-slate-100">
+      {/* Fullscreen 3D Rift Diorama + Illuminated Operator Stage */}
       {!privateRoom && (
         <>
           <div className="pointer-events-none absolute inset-0 z-0 scale-105 opacity-95 blur-[4px]">
@@ -85,7 +85,7 @@ export function LobbyLayout({
               <BlurredArenaDiorama />
             </Canvas>
           </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(6,8,12,0.88)_100%)]" />
+          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_22%,rgba(5,7,14,0.9)_100%)]" />
           <div className="pointer-events-none absolute inset-0 z-0">
             <Canvas
               shadows
@@ -104,18 +104,11 @@ export function LobbyLayout({
         </>
       )}
 
-      {/* Minimal Precision Top Bar */}
-      <header className="relative z-10 flex items-center justify-between border-b border-white/10 bg-[#070a0f]/70 px-6 py-3 backdrop-blur-xl">
+      {/* Precision Rift Top Navigation */}
+      <header className="relative z-10 flex items-center justify-between border-b border-white/10 bg-[#060914]/75 px-6 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded border border-cyan-400/40 bg-cyan-500/10">
-              <Crosshair className="h-4 w-4 text-cyan-400" />
-            </div>
-            <span className="text-xl font-black tracking-[0.22em] text-white">
-              BLACK<span className="text-cyan-400">SITE</span>
-            </span>
-          </div>
-          <div className="hidden items-center gap-1.5 rounded border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 sm:flex">
+          <RiftWordmark size="md" />
+          <div className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-300 sm:flex">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             <span className="font-mono tabular-nums">{onlineCount}</span>
             <span className="text-slate-400">Online</span>
@@ -128,7 +121,7 @@ export function LobbyLayout({
               soundEngine.playUiClick();
               setShowFriends(true);
             }}
-            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10"
           >
             <Users className="h-3.5 w-3.5 text-cyan-400" />
             <span>Squad</span>
@@ -140,9 +133,9 @@ export function LobbyLayout({
               soundEngine.playUiClick();
               setShowSettings(true);
             }}
-            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-violet-400/40 hover:bg-white/10"
           >
-            <Settings className="h-3.5 w-3.5 text-slate-300" />
+            <Settings className="h-3.5 w-3.5 text-violet-300" />
             <span className="hidden sm:inline">Settings</span>
           </button>
 
@@ -151,7 +144,7 @@ export function LobbyLayout({
               soundEngine.playUiClick();
               setShowAccount(true);
             }}
-            className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10"
           >
             <Shield className="h-3.5 w-3.5 text-cyan-400" />
             <span>{user.username ?? 'Account'}</span>
@@ -159,7 +152,7 @@ export function LobbyLayout({
 
           <button
             onClick={onSignOut}
-            className="rounded border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-500/30"
+            className="rounded-md border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-500/30"
           >
             Sign Out
           </button>
@@ -172,22 +165,23 @@ export function LobbyLayout({
           <div className="mx-auto flex h-full max-w-6xl flex-col justify-between">
             {/* Top Operator Tag */}
             <div className="flex items-start justify-between">
-              <div className="rounded border border-white/10 bg-[#070a0f]/70 px-4 py-2.5 backdrop-blur-md">
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Operator Active</div>
+              <div className="relative overflow-hidden rounded-lg border border-white/10 bg-[#060914]/75 px-4 py-3 backdrop-blur-xl">
+                <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-cyan-400/70 to-violet-500/70" />
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Rift Operator</div>
                 <div className="mt-0.5 text-base font-black tracking-wide text-white">
                   {user.clanTag ? `[${user.clanTag}] ` : ''}
                   {user.username}
                 </div>
-                <div className="mt-1 flex items-center gap-3 text-[11px] font-mono text-slate-400">
+                <div className="mt-1 flex items-center gap-3 font-mono text-[11px] text-slate-400">
                   <span>KILLS {user.stats.kills}</span>
                   <span>WINS {user.stats.wins}</span>
                 </div>
               </div>
 
               {party?.code && (
-                <div className="rounded border border-white/10 bg-[#070a0f]/70 px-3.5 py-2 text-right backdrop-blur-md">
+                <div className="rounded-lg border border-white/10 bg-[#060914]/75 px-3.5 py-2.5 text-right backdrop-blur-xl">
                   <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Squad Code</div>
-                  <div className="font-mono text-sm font-bold tracking-widest text-cyan-300">{party.code}</div>
+                  <div className="font-mono text-sm font-bold tracking-widest text-violet-300">{party.code}</div>
                 </div>
               )}
             </div>
@@ -195,7 +189,7 @@ export function LobbyLayout({
             {/* Bottom Weapon Inspector & Deployment Bar */}
             <div className="flex flex-col items-center justify-between gap-4 pb-2 md:flex-row md:items-end">
               {/* Weapon Loadout Previewer */}
-              <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-[#070a0f]/75 p-2.5 backdrop-blur-xl">
+              <div className="flex flex-col gap-2 rounded-lg border border-white/10 bg-[#060914]/80 p-2.5 backdrop-blur-xl">
                 <div className="flex flex-wrap gap-1">
                   {SHOWCASE_ITEMS.map((item) => (
                     <button
@@ -206,7 +200,7 @@ export function LobbyLayout({
                       }}
                       className={`rounded px-2.5 py-1 text-[10px] font-black tracking-widest transition ${
                         showcase === item.id
-                          ? 'bg-cyan-500 text-slate-950'
+                          ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950'
                           : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                       }`}
                     >
@@ -234,7 +228,7 @@ export function LobbyLayout({
               <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
                 <form
                   onSubmit={handleJoinCode}
-                  className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#070a0f]/80 backdrop-blur-xl"
+                  className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#060914]/85 backdrop-blur-xl"
                 >
                   <input
                     value={joinCode}
@@ -256,7 +250,7 @@ export function LobbyLayout({
                     soundEngine.playUiClick();
                     netClient.sendJson({ type: 'create_private', mapId: 'ironworks', mode: 'tdm' });
                   }}
-                  className="rounded-lg bg-gradient-to-r from-cyan-400 to-sky-500 px-10 py-3 text-sm font-black uppercase tracking-[0.2em] text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:from-cyan-300 hover:to-sky-400"
+                  className="rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 px-10 py-3 text-sm font-black uppercase tracking-[0.22em] text-slate-950 shadow-lg shadow-violet-500/20 transition hover:brightness-110"
                 >
                   Host Match
                 </button>
@@ -264,11 +258,12 @@ export function LobbyLayout({
             </div>
           </div>
         ) : (
-          /* Custom Match Briefing Room */
-          <div className="mx-auto max-w-5xl rounded-xl border border-white/10 bg-[#0b0f17]/95 p-6 shadow-2xl backdrop-blur-xl">
+          /* Rift Match Briefing Room */
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-xl border border-white/10 bg-[#080b14]/95 p-6 shadow-2xl backdrop-blur-xl">
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400" />
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Match Briefing</div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-400">Rift Briefing</div>
                 <div className="text-2xl font-black tracking-wide text-white">{MAPS[privateRoom.mapId].name}</div>
                 <div className="mt-0.5 text-xs text-slate-400">
                   {privateRoom.mode.toUpperCase()} · Room Code{' '}
@@ -326,8 +321,8 @@ export function LobbyLayout({
                 </div>
 
                 {privateRoom.mode === 'tdm' && (
-                  <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4">
-                    <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-rose-300">Team Bravo</div>
+                  <div className="rounded-lg border border-violet-500/25 bg-violet-500/5 p-4">
+                    <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-violet-300">Team Bravo</div>
                     <div className="space-y-1.5 text-xs">
                       {privateRoom.players
                         .filter((p) => p.team === 1)
@@ -374,7 +369,7 @@ export function LobbyLayout({
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mode })}
                         className={`rounded border px-3 py-2 text-xs font-bold uppercase transition ${
                           privateRoom.mode === mode
-                            ? 'border-cyan-400 bg-cyan-500/15 text-white'
+                            ? 'border-violet-400 bg-violet-500/15 text-white'
                             : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
@@ -395,7 +390,7 @@ export function LobbyLayout({
                   {privateRoom.hostUserId === user.id ? (
                     <button
                       onClick={() => netClient.sendJson({ type: 'start_match' })}
-                      className="flex-1 rounded-lg bg-cyan-400 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:bg-cyan-300"
+                      className="flex-1 rounded-lg bg-gradient-to-r from-cyan-400 to-violet-500 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:brightness-110"
                     >
                       START MATCH
                     </button>
@@ -458,7 +453,7 @@ function MatchSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-white/10 bg-[#0b0f17] p-6">
+      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-white/10 bg-[#080b14] p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-black tracking-wider">MATCH RULES</h3>
           <button onClick={() => setDraft({ ...DEFAULT_MATCH_MODIFIERS })} className="text-xs font-bold text-rose-400">
@@ -485,7 +480,7 @@ function MatchSettingsModal({
         </div>
 
         <div className="mt-4 flex gap-2">
-          <button onClick={() => onSave(draft)} className="flex-1 rounded bg-cyan-400 py-2 text-xs font-black uppercase text-slate-950">
+          <button onClick={() => onSave(draft)} className="flex-1 rounded bg-gradient-to-r from-cyan-400 to-violet-500 py-2 text-xs font-black uppercase text-slate-950">
             Save
           </button>
           <button onClick={onClose} className="rounded bg-white/10 px-4 py-2 text-xs font-bold uppercase">

@@ -9,7 +9,7 @@ import {
   type Rarity,
   type WeaponId,
   type WearTier
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { randomUUID } from 'node:crypto';
 import mongoose, { type ClientSession } from 'mongoose';
 import { supportsTransactions } from '../db/connection.js';

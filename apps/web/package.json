@@ -1,5 +1,5 @@
 {
-  "name": "@deadshot-oss/web",
+  "name": "@rift/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@deadshot-oss/shared": "*",
+    "@rift/shared": "*",
     "@dimforge/rapier3d-compat": "^0.14.0",
     "@react-three/drei": "^10.0.0",
     "@react-three/fiber": "^9.1.0",

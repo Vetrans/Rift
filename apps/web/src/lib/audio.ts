@@ -1,4 +1,4 @@
-import type { WeaponId } from '@deadshot-oss/shared';
+import type { WeaponId } from '@rift/shared';
 import { useSettingsStore } from './settingsStore.js';
 
 class SoundEngine {

@@ -1,4 +1,4 @@
-import { DEFAULT_MATCH_MODIFIERS, type ActiveSlot, type PublicUserDTO, type WeaponId } from '@deadshot-oss/shared';
+import { DEFAULT_MATCH_MODIFIERS, type ActiveSlot, type PublicUserDTO, type WeaponId } from '@rift/shared';
 import { useEffect, useState } from 'react';
 import { FirstPersonScene } from './game/FirstPersonScene.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from './game/netClient.js';
@@ -135,8 +135,8 @@ export function App() {
 
   if (booting) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#06080c] text-sm font-black tracking-[0.24em] text-slate-400">
-        LOADING BLACKSITE...
+      <div className="flex h-full w-full items-center justify-center bg-[#05070e] text-sm font-black tracking-[0.28em] text-slate-300">
+        LOADING RIFT...
       </div>
     );
   }

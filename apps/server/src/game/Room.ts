@@ -30,7 +30,7 @@ import {
   type TeamId,
   type Vec3,
   type WeaponId
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 
 export interface RoomParticipant {
   userId: string;

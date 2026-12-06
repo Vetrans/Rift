@@ -1,4 +1,4 @@
-import type { PublicUserDTO } from '@deadshot-oss/shared';
+import type { PublicUserDTO } from '@rift/shared';
 import { Canvas } from '@react-three/fiber';
 import { motion } from 'framer-motion';
 import { ShieldCheck } from 'lucide-react';
@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BlurredArenaDiorama } from '../game/LobbyBackdrop.js';
 import { api, setAuthToken } from '../lib/api.js';
+import { RiftWordmark } from './RiftLogo.js';
 
 interface AuthGateProps {
   user: PublicUserDTO | null;
@@ -96,7 +97,7 @@ export function AuthGate({ user, onAuthenticated }: AuthGateProps) {
   const show3dBg = import.meta.env?.MODE !== 'test' && typeof WebGLRenderingContext !== 'undefined';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0c0e12]/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05070e]/45">
       {show3dBg && (
         <div className="pointer-events-none fixed inset-0 -z-10 blur-[6px] scale-105 opacity-90">
           <Canvas
@@ -111,20 +112,20 @@ export function AuthGate({ user, onAuthenticated }: AuthGateProps) {
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative w-full max-w-md overflow-hidden rounded-lg border border-white/10 bg-[#0b0e14]/90 p-8 text-center shadow-2xl backdrop-blur-xl ring-1 ring-white/5"
+        className="relative w-full max-w-md overflow-hidden rounded-xl border border-white/10 bg-[#080b14]/90 p-8 text-center shadow-2xl backdrop-blur-xl ring-1 ring-white/5"
       >
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent" />
-        <div className="mb-1.5 text-3xl font-black tracking-[0.22em] text-white">
-          BLACK<span className="text-cyan-400">SITE</span>
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400" />
+        <div className="mb-2 flex justify-center">
+          <RiftWordmark size="lg" />
         </div>
         <p className="mb-6 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">
-          Tactical 3D Arena
+          3D Tactical Arena FPS
         </p>
 
         {!user ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-sky-400" />
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-cyan-400" />
               <span>Verified Google Email required to play (no guest mode).</span>
             </div>
 

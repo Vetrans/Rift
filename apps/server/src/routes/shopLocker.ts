@@ -1,4 +1,4 @@
-import { TradeUpSchema } from '@deadshot-oss/shared';
+import { TradeUpSchema } from '@rift/shared';
 import type { FastifyInstance } from 'fastify';
 import mongoose from 'mongoose';
 import { InventoryItemModel, toInventoryDTO } from '../models/InventoryItem.js';

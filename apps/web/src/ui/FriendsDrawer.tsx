@@ -34,7 +34,7 @@ export function FriendsDrawer({ open, party, onClose }: FriendsDrawerProps) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-y-0 left-0 z-50 flex w-80 flex-col border-r border-white/15 bg-slate-950/95 p-5 shadow-2xl backdrop-blur-md">
+    <div className="fixed inset-y-0 left-0 z-50 flex w-80 flex-col border-r border-white/10 bg-[#070a12]/95 p-5 shadow-2xl backdrop-blur-xl">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-base font-black text-white">Friends &amp; Party</h3>
         <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
@@ -43,23 +43,23 @@ export function FriendsDrawer({ open, party, onClose }: FriendsDrawerProps) {
       </div>
 
       {/* Party Box */}
-      <div className="mb-4 rounded-lg border border-sky-400/30 bg-sky-500/10 p-3 text-xs">
+      <div className="mb-4 rounded-lg border border-violet-500/30 bg-violet-500/10 p-3 text-xs">
         <div className="flex items-center justify-between font-bold text-white">
-          <span>Your Party - {party?.memberIds.length ?? 1}/4</span>
-          <span className="font-mono text-sky-300">Code: {party?.code ?? '---'}</span>
+          <span>Your Squad - {party?.memberIds.length ?? 1}/4</span>
+          <span className="font-mono text-cyan-300">Code: {party?.code ?? '---'}</span>
         </div>
         <div className="mt-2 flex gap-1.5">
           <input
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value)}
-            placeholder="Party Code"
-            className="flex-1 rounded bg-black/40 px-2 py-1.5 text-white outline-none"
+            placeholder="Squad Code"
+            className="flex-1 rounded border border-white/10 bg-black/45 px-2 py-1.5 text-white outline-none focus:border-cyan-400"
           />
           <button
             onClick={() => {
               if (joinCode.trim()) netClient.sendJson({ type: 'party_join', code: joinCode.trim() });
             }}
-            className="rounded bg-sky-500 px-3 py-1.5 font-bold text-white"
+            className="rounded bg-gradient-to-r from-cyan-400 to-violet-500 px-3 py-1.5 font-black text-slate-950"
           >
             Join
           </button>
@@ -87,7 +87,7 @@ export function FriendsDrawer({ open, party, onClose }: FriendsDrawerProps) {
           placeholder="Add by username"
           className="flex-1 rounded border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white outline-none"
         />
-        <button type="submit" className="rounded bg-sky-500 px-3 py-1.5 text-xs font-bold text-white">
+        <button type="submit" className="rounded bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950">
           <UserPlus className="h-4 w-4" />
         </button>
       </form>

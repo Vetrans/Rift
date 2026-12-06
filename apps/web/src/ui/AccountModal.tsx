@@ -1,4 +1,4 @@
-import type { PublicUserDTO } from '@deadshot-oss/shared';
+import type { PublicUserDTO } from '@rift/shared';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../lib/api.js';
@@ -40,8 +40,8 @@ export function AccountModal({ user, onClose, onUserUpdated, onDeleted }: Accoun
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-xl border border-white/15 bg-slate-900 p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-xl border border-white/10 bg-[#080b14]/95 p-6 shadow-2xl ring-1 ring-white/5">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-black text-white">Stats for {user.username ?? user.email}</h3>
           <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">

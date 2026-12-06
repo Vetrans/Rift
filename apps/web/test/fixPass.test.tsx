@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@deadshot-oss/shared';
+import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@rift/shared';
 import { GameNetClient } from '../src/game/netClient.js';
 import { LobbyLayout } from '../src/ui/LobbyLayout.js';
 import { MatchHud } from '../src/ui/MatchHud.js';
@@ -24,7 +24,7 @@ const MOCK_USER: PublicUserDTO = {
   createdAt: new Date().toISOString()
 };
 
-describe('BLACKSITE web netClient listeners, non-host controls, and live HUD timer/reload', () => {
+describe('RIFT web netClient listeners, non-host controls, and live HUD timer/reload', () => {
   afterEach(() => cleanup());
 
   it('preserves app-level subscribers when scene-level subscribers mount and unmount', () => {

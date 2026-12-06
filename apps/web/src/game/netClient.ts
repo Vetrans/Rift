@@ -18,7 +18,7 @@ import {
   type TeamId,
   type Vec3,
   type WeaponId
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { WS_URL, api } from '../lib/api.js';
 
 export class PredictionBuffer {

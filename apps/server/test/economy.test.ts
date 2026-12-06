@@ -10,7 +10,7 @@ import { recordRankedMatchOutcome } from '../src/services/economyService.js';
 
 const TEST_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
 const TEST_JWT_SECRET = 'test-secret-key-at-least-32-characters-long';
-const TEST_DB_URI = process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/deadshot_oss_test';
+const TEST_DB_URI = process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/rift_test';
 
 let privateKey: CryptoKey;
 let localJwks: ReturnType<typeof createLocalJWKSet>;

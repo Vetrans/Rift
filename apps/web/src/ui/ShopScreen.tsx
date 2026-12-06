@@ -1,4 +1,4 @@
-import { PRIZE_WHEEL_COST, PRIZE_WHEEL_ODDS, RARITY_COLORS, SHOP_BUNDLE_NEON_COST, SHOP_SINGLE_NEON_COST, SKINS, type InventoryItemDTO, type PublicUserDTO } from '@deadshot-oss/shared';
+import { PRIZE_WHEEL_COST, PRIZE_WHEEL_ODDS, RARITY_COLORS, SHOP_BUNDLE_NEON_COST, SHOP_SINGLE_NEON_COST, SKINS, type InventoryItemDTO, type PublicUserDTO } from '@rift/shared';
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../lib/api.js';

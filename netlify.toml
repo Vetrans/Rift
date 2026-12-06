@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build --workspace=@deadshot-oss/shared && npm run build --workspace=@deadshot-oss/web"
+  command = "npm run build --workspace=@rift/shared && npm run build --workspace=@rift/web"
   publish = "apps/web/dist"
 
 [[redirects]]

@@ -1,6 +1,6 @@
-# Contributing to DEADSHOT-OSS
+# Contributing to RIFT
 
-Thank you for contributing! The codebase is structured as a data-driven npm workspaces monorepo so you can add maps, guns, skins, or UI features cleanly.
+Thank you for contributing! The codebase is structured as a data-driven npm workspaces monorepo so you can add maps, weapons, or UI features cleanly.
 
 ## Project Layout
 - `packages/shared/`: Single source of truth for types, Zod schemas, weapons, maps, skins, deterministic physics, and binary `DataView` protocol.

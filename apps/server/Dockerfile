@@ -3,12 +3,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/server/package.json ./apps/server/
-RUN npm ci --include-workspace-root --workspace=@deadshot-oss/shared --workspace=@deadshot-oss/server
+RUN npm ci --include-workspace-root --workspace=@rift/shared --workspace=@rift/server
 
 COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
 COPY apps/server ./apps/server
-RUN npm run build --workspace=@deadshot-oss/shared && npm run build --workspace=@deadshot-oss/server
+RUN npm run build --workspace=@rift/shared && npm run build --workspace=@rift/server
 
 FROM node:24-alpine AS runner
 WORKDIR /app
@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/server/package.json ./apps/server/
-RUN npm ci --omit=dev --workspace=@deadshot-oss/shared --workspace=@deadshot-oss/server
+RUN npm ci --omit=dev --workspace=@rift/shared --workspace=@rift/server
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 

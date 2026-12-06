@@ -6,7 +6,7 @@ import {
   type GameMode,
   type MapId,
   type MatchModifiers
-} from '@deadshot-oss/shared';
+} from '@rift/shared';
 import { recordRankedMatchOutcome } from '../services/economyService.js';
 import { MatchRoom } from './Room.js';
 

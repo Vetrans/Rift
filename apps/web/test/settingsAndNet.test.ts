@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYBINDS, DEFAULT_USER_SETTINGS, MAPS } from '@deadshot-oss/shared';
+import { DEFAULT_KEYBINDS, DEFAULT_USER_SETTINGS, MAPS } from '@rift/shared';
 import { PredictionBuffer } from '../src/game/netClient.js';
 import { useSettingsStore } from '../src/lib/settingsStore.js';
 
 describe('settings store and client-side prediction buffer', () => {
-  it('initializes with Deadshot defaults including Knife (Digit3) and Frag (Digit4 / KeyG) and updates cleanly', () => {
+  it('initializes with Rift defaults including Knife (Digit3) and Frag (Digit4 / KeyG) and updates cleanly', () => {
     const store = useSettingsStore.getState();
     expect(store.settings.video.fov).toBe(DEFAULT_USER_SETTINGS.video.fov);
     expect(store.settings.controls.sensitivity).toBe(1.5);

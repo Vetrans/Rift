@@ -1,4 +1,4 @@
-import { MAPS, type AABBCollider, type MapId } from '@deadshot-oss/shared';
+import { MAPS, type AABBCollider, type MapId } from '@rift/shared';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';

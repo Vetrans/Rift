@@ -1,4 +1,4 @@
-import { ClanTagSchema, SettingsSchema } from '@deadshot-oss/shared';
+import { ClanTagSchema, SettingsSchema } from '@rift/shared';
 import type { FastifyInstance } from 'fastify';
 import { ChallengeProgressModel } from '../models/ChallengeProgress.js';
 import { InventoryItemModel } from '../models/InventoryItem.js';

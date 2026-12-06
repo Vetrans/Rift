@@ -1,4 +1,4 @@
-import { WEAPON_LIST, WEAPONS, type ActiveSlot, type WeaponId } from '@deadshot-oss/shared';
+import { WEAPON_LIST, WEAPONS, type ActiveSlot, type WeaponId } from '@rift/shared';
 import { useEffect, useState } from 'react';
 import { type LobbyRoomSummary } from '../game/netClient.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
@@ -124,7 +124,7 @@ export function MatchHud({
       )}
 
       {/* Top-Center Live Match Timer & Scoreboard Pill */}
-      <div className="fixed left-1/2 top-3 flex -translate-x-1/2 items-center gap-5 rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-2 backdrop-blur-xl">
+      <div className="fixed left-1/2 top-3 flex -translate-x-1/2 items-center gap-5 rounded-lg border border-white/10 bg-[#060914]/80 px-5 py-2 backdrop-blur-xl">
         {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-cyan-400">{scores[0]}</span>}
         <div className="text-center">
           <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">{room.mode}</div>
@@ -132,7 +132,7 @@ export function MatchHud({
             {mins}:{secs}
           </div>
         </div>
-        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-rose-400">{scores[1]}</span>}
+        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-violet-400">{scores[1]}</span>}
       </div>
 
       {/* Top-Right Killfeed */}
@@ -160,7 +160,7 @@ export function MatchHud({
 
       {/* Slide Indicator */}
       {hud.sliding && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1 text-[11px] font-black tracking-[0.22em] text-cyan-200 backdrop-blur-md">
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded border border-violet-400/50 bg-violet-500/20 px-3.5 py-1 text-[11px] font-black tracking-[0.22em] text-violet-200 backdrop-blur-md">
           SLIDE
         </div>
       )}
@@ -244,9 +244,9 @@ export function MatchHud({
       {/* Pause Menu [Esc] */}
       {paused && (
         <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-          <div className="flex w-72 flex-col gap-3 rounded-xl border border-white/10 bg-[#0b0f17] p-6 text-center">
+          <div className="flex w-72 flex-col gap-3 rounded-xl border border-white/10 bg-[#080b14] p-6 text-center">
             <h2 className="mb-2 text-xl font-black tracking-[0.22em]">PAUSED</h2>
-            <button onClick={onResume} className="rounded-lg bg-cyan-400 py-2.5 text-sm font-black uppercase text-slate-950 hover:bg-cyan-300">
+            <button onClick={onResume} className="rounded-lg bg-gradient-to-r from-cyan-400 to-violet-500 py-2.5 text-sm font-black uppercase text-slate-950 hover:brightness-110">
               Resume Game
             </button>
             <button onClick={onOpenSettings} className="rounded-lg bg-white/10 py-2.5 text-sm font-bold uppercase hover:bg-white/20">

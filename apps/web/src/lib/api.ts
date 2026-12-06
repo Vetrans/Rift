@@ -1,13 +1,14 @@
-import type { InventoryItemDTO, PublicUserDTO, UserSettings } from '@deadshot-oss/shared';
+import type { InventoryItemDTO, PublicUserDTO, UserSettings } from '@rift/shared';
 
 export const API_URL = (import.meta.env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3001';
 export const WS_URL = (import.meta.env?.VITE_WS_URL as string | undefined) ?? 'ws://localhost:3001';
 
-const TOKEN_KEY = 'ds_oss_jwt';
+const TOKEN_KEY = 'rift_jwt';
+const LEGACY_TOKEN_KEY = 'ds_oss_jwt';
 
 export function getAuthToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(LEGACY_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -15,6 +16,7 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null): void {
   try {
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
     if (token) localStorage.setItem(TOKEN_KEY, token);
     else localStorage.removeItem(TOKEN_KEY);
   } catch {

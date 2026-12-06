@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build --workspace=@deadshot-oss/shared && npm run build --workspace=@deadshot-oss/web",
+  "buildCommand": "npm run build --workspace=@rift/shared && npm run build --workspace=@rift/web",
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }

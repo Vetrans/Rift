@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@deadshot-oss/shared';
+import { DEFAULT_MATCH_MODIFIERS, DEFAULT_USER_SETTINGS, type PublicUserDTO } from '@rift/shared';
 import { AuthGate } from '../src/ui/AuthGate.js';
 import { LobbyLayout } from '../src/ui/LobbyLayout.js';
 import { MatchHud } from '../src/ui/MatchHud.js';
@@ -24,19 +24,19 @@ const MOCK_USER: PublicUserDTO = {
   createdAt: new Date().toISOString()
 };
 
-describe('BLACKSITE UI flows', () => {
+describe('RIFT UI flows', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('blocks guest play on AuthGate and renders BLACKSITE branding', () => {
+  it('blocks guest play on AuthGate and renders RIFT branding', () => {
     render(<AuthGate user={null} onAuthenticated={() => {}} />);
-    expect(screen.getByText(/BLACK/i)).toBeTruthy();
+    expect(screen.getByText(/3D Tactical Arena FPS/i)).toBeTruthy();
     expect(screen.getByText(/Verified Google Email required/i)).toBeTruthy();
     expect(screen.queryByText(/play as guest/i)).toBeNull();
   });
 
-  it('renders streamlined BLACKSITE lobby without shop, locker, leaderboard, coins, challenges, or party chat', () => {
+  it('renders streamlined RIFT lobby without shop, locker, leaderboard, coins, challenges, or party chat', () => {
     render(
       <LobbyLayout
         user={MOCK_USER}

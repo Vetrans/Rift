@@ -3,7 +3,7 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/deadshot_oss'),
+  MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/rift'),
   JWT_SECRET: z.string().min(16).default('dev-only-secret-change-in-production-32chars'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   CORS_ORIGIN: z.string().default('http://localhost:5173')

@@ -1,4 +1,4 @@
-import { MAPS, WEAPONS, type GameMode, type MapId, type WeaponId } from '@deadshot-oss/shared';
+import { MAPS, WEAPONS, type GameMode, type MapId, type WeaponId } from '@rift/shared';
 import type { FastifyInstance } from 'fastify';
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';

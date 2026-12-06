@@ -1,4 +1,4 @@
-import { DEFAULT_USER_SETTINGS, type PublicUserDTO, type UserSettings } from '@deadshot-oss/shared';
+import { DEFAULT_USER_SETTINGS, type PublicUserDTO, type UserSettings } from '@rift/shared';
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 
 export interface UserDoc extends Document {

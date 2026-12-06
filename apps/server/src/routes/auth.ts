@@ -1,4 +1,4 @@
-import { GoogleAuthSchema, UsernameSchema } from '@deadshot-oss/shared';
+import { GoogleAuthSchema, UsernameSchema } from '@rift/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { toPublicUser, UserModel } from '../models/User.js';
 import type { AuthService } from '../services/authService.js';

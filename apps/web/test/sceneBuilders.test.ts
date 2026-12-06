@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPS } from '@deadshot-oss/shared';
+import { MAPS } from '@rift/shared';
 import { getMapRenderBoxes } from '../src/game/maps/MapRenderer.js';
 import { buildWeaponAppearance } from '../src/game/weapons/WeaponModels.js';
 

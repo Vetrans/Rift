@@ -1,5 +1,5 @@
 {
-  "name": "deadshot-oss",
+  "name": "rift",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -10,9 +10,9 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build --workspace=@deadshot-oss/shared && npm run build --workspace=@deadshot-oss/server && npm run build --workspace=@deadshot-oss/web",
-    "test": "npm test --workspace=@deadshot-oss/shared && npm test --workspace=@deadshot-oss/server && npm test --workspace=@deadshot-oss/web",
-    "typecheck": "npm run typecheck --workspace=@deadshot-oss/shared && npm run typecheck --workspace=@deadshot-oss/server && npm run typecheck --workspace=@deadshot-oss/web"
+    "build": "npm run build --workspace=@rift/shared && npm run build --workspace=@rift/server && npm run build --workspace=@rift/web",
+    "test": "npm test --workspace=@rift/shared && npm test --workspace=@rift/server && npm test --workspace=@rift/web",
+    "typecheck": "npm run typecheck --workspace=@rift/shared && npm run typecheck --workspace=@rift/server && npm run typecheck --workspace=@rift/web"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

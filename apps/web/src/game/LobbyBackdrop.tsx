@@ -1,4 +1,4 @@
-import type { ActiveSlot, PublicUserDTO, WeaponId } from '@deadshot-oss/shared';
+import type { ActiveSlot, PublicUserDTO, WeaponId } from '@rift/shared';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -7,10 +7,10 @@ import { getPbrMaps } from './materials/pbrTextures.js';
 import { PlayerRig } from './PlayerRig.js';
 import { createSkyMaterial } from './shaders/fxShaders.js';
 
-/** Soft blurred 3D street diorama matching deadshot.io's lobby & pre-auth background */
+/** Soft blurred 3D street diorama for the Rift lobby and pre-auth stage */
 export function BlurredArenaDiorama() {
   const { camera } = useThree();
-  const skyMat = useMemo(() => createSkyMaterial('#141c2c', '#3b4a62'), []);
+  const skyMat = useMemo(() => createSkyMaterial('#0c1022', '#2b2a58'), []);
   const woodMaps = getPbrMaps('woodPlanks', '#8f623d', 3, 2);
   const floorMaps = getPbrMaps('asphalt', '#49525e', 8, 8);
   const roofMaps = getPbrMaps('metalCrate', '#47505c', 3, 1);
@@ -32,7 +32,7 @@ export function BlurredArenaDiorama() {
   return (
     <>
       <SceneEnvironment intensity={0.85} />
-      <fogExp2 attach="fog" args={['#222c3c', 0.036]} />
+      <fogExp2 attach="fog" args={['#181c34', 0.034]} />
       <mesh material={skyMat}>
         <sphereGeometry args={[120, 24, 16]} />
       </mesh>
@@ -45,8 +45,12 @@ export function BlurredArenaDiorama() {
         <meshStandardMaterial color="#3c4450" map={floorMaps?.map} normalMap={floorMaps?.normalMap} roughness={0.88} />
       </mesh>
       <mesh position={[0, -0.44, -2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.2, 2.35, 32]} />
-        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} />
+        <ringGeometry args={[2.15, 2.35, 36]} />
+        <meshBasicMaterial color="#a855f7" transparent opacity={0.42} />
+      </mesh>
+      <mesh position={[0, -0.44, -2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.65, 1.76, 36]} />
+        <meshBasicMaterial color="#22d3ee" transparent opacity={0.35} />
       </mesh>
 
       {/* Left & Right Warm-Lit Wooden Street Facades */}
@@ -119,20 +123,24 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   return (
     <>
-      <SceneEnvironment intensity={0.95} />
+      <SceneEnvironment intensity={1.0} />
       <ambientLight intensity={0.65} />
-      <directionalLight position={[2.5, 4.5, 4.5]} intensity={1.9} color="#fff7ed" castShadow />
-      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.2} color="#38bdf8" />
-      <directionalLight position={[3.0, 2.2, -2.0]} intensity={0.95} color="#fb923c" />
+      <directionalLight position={[2.5, 4.5, 4.5]} intensity={1.95} color="#fff7ed" castShadow />
+      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.35} color="#22d3ee" />
+      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.15} color="#a855f7" />
 
       <group ref={groupRef} position={[0, 0, 0]}>
-        <mesh position={[0, -0.03, 0]} receiveShadow>
-          <cylinderGeometry args={[0.72, 0.84, 0.06, 28]} />
-          <meshStandardMaterial color="#18202c" metalness={0.85} roughness={0.28} />
+        <mesh position={[0, -0.035, 0]} receiveShadow>
+          <cylinderGeometry args={[0.74, 0.88, 0.07, 32]} />
+          <meshStandardMaterial color="#101524" metalness={0.88} roughness={0.24} />
         </mesh>
         <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.68, 0.72, 32]} />
-          <meshBasicMaterial color="#38bdf8" transparent opacity={0.65} />
+          <ringGeometry args={[0.69, 0.73, 36]} />
+          <meshBasicMaterial color="#22d3ee" transparent opacity={0.75} />
+        </mesh>
+        <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.84, 0.87, 36]} />
+          <meshBasicMaterial color="#a855f7" transparent opacity={0.55} />
         </mesh>
         <PlayerRig
           position={[0, 0, 0]}
