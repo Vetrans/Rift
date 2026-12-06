@@ -8,6 +8,12 @@
   <strong>Playable 3D Multiplayer Tactical Arena FPS</strong> — built in TypeScript with React Three Fiber, Three.js, custom GLSL shaders, Web Audio synthesis, an authoritative 60 Hz Fastify + Binary WebSocket server, and MongoDB.
 </p>
 
+<p align="center">
+  <a href="https://rift-fps.vercel.app">
+    <img src="https://img.shields.io/badge/PLAY_RIFT_LIVE-rift--fps.vercel.app-22d3ee?style=for-the-badge&labelColor=05070e" alt="Play RIFT Live" />
+  </a>
+</p>
+
 ---
 
 ## Overview
