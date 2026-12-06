@@ -109,7 +109,7 @@ export function LobbyLayout({
                 toneMapping: THREE.ACESFilmicToneMapping,
                 toneMappingExposure: 1.15
               }}
-              camera={{ position: [0.06, 1.24, 1.85], fov: 38 }}
+              camera={{ position: [0.04, 1.16, 2.35], fov: 38 }}
             >
               <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
             </Canvas>
@@ -243,8 +243,8 @@ export function LobbyLayout({
             </div>
 
             {/* Bottom Play Controls + Party Chat */}
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <form onSubmit={sendPartyChat} className="w-72 rounded-lg border border-white/10 bg-black/55 p-2.5 text-xs backdrop-blur-md">
+            <div className="flex items-end justify-between gap-4">
+              <form onSubmit={sendPartyChat} className="w-56 rounded-lg border border-white/10 bg-black/55 p-2.5 text-xs backdrop-blur-md">
                 <div className="mb-1.5 max-h-20 space-y-0.5 overflow-y-auto text-[11px] text-slate-300">
                   {partyChat.map((m, i) => (
                     <div key={i}>
@@ -309,7 +309,7 @@ export function LobbyLayout({
                 <div className="text-xs font-semibold text-slate-400">{onlineCount} Players Online</div>
               </div>
 
-              <div className="w-72 text-right text-[11px] text-slate-500">MIT Open Source · Deadshot-OSS</div>
+              <div className="hidden w-56 text-right text-[11px] text-slate-400 md:block">MIT Open Source · Deadshot-OSS</div>
             </div>
           </div>
         )}
