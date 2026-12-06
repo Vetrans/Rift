@@ -156,7 +156,7 @@ export const MAPS: Record<MapId, MapDef> = {
       box('op_arch_e2', 13, 0, 2, 15, 3.6, 8, 'sandstone', '#a37b54'),
 
       // Central Raised Platform + Ramps + Monolith Cover
-      box('op_center_deck', -4, 1.8, -4, 4, 2.2, 4, 'sandstone', '#c9a67a'),
+      box('op_center_deck', -4, 0, -4, 4, 2.2, 4, 'sandstone', '#c9a67a'),
       box('op_center_pillar', -1.5, 2.2, -1.5, 1.5, 4.8, 1.5, 'sandstone', '#946f49'),
       ramp('op_ramp_n', -2.5, 0, -8, 2.5, 2.2, -4, '+z', 'sandstone', '#b8946b'),
       ramp('op_ramp_s', -2.5, 0, 4, 2.5, 2.2, 8, '-z', 'sandstone', '#b8946b'),

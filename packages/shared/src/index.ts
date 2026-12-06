@@ -3,3 +3,7 @@ export * from './schemas.js';
 export * from './catalog/weapons.js';
 export * from './catalog/maps.js';
 export * from './catalog/skins.js';
+export * from './physics/movement.js';
+export * from './physics/raycast.js';
+export * from './physics/grenade.js';
+export * from './protocol/binary.js';
