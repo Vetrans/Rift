@@ -1,6 +1,6 @@
 import { MAPS, type AABBCollider, type MapId } from '@deadshot-oss/shared';
 import { useFrame } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SceneEnvironment } from '../environments/SceneEnvironment.js';
 import { getPbrMaps } from '../materials/pbrTextures.js';
@@ -85,7 +85,7 @@ function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) 
     return g;
   }, [desc]);
 
-  const maps = getPbrMaps(mapId === 'outpost' ? 'sandstone' : 'concrete', desc.color, 2, 2);
+  const maps = getPbrMaps(mapId === 'outpost' ? 'woodPlanks' : 'concrete', desc.color, 2, 2);
 
   return (
     <mesh geometry={geo} receiveShadow castShadow>
@@ -93,9 +93,9 @@ function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) 
         color={desc.color}
         map={maps?.map}
         bumpMap={maps?.bumpMap}
-        bumpScale={0.04}
-        roughness={0.72}
-        metalness={0.22}
+        bumpScale={0.05}
+        roughness={0.78}
+        metalness={0.18}
         side={THREE.DoubleSide}
       />
     </mesh>
@@ -104,11 +104,20 @@ function RampMesh({ desc, mapId }: { desc: RenderBoxDescriptor; mapId: MapId }) 
 
 function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
   const isCrate = b.id.includes('crate') || b.id.includes('cont');
-  const texKind = isCrate ? 'metalCrate' : mapId === 'outpost' ? 'sandstone' : 'concrete';
-  const repX = Math.max(1, Math.round(Math.max(b.size[0], b.size[2]) / 4));
-  const repY = Math.max(1, Math.round(b.size[1] / 3));
+  const isWall = b.id.includes('wall') || b.id.includes('bldg') || b.id.includes('arch');
+  const texKind = isCrate
+    ? 'metalCrate'
+    : mapId === 'outpost'
+      ? isWall
+        ? 'sandstone'
+        : 'woodPlanks'
+      : isWall
+        ? 'concrete'
+        : 'concrete';
+  const repX = Math.max(1, Math.round(Math.max(b.size[0], b.size[2]) / 3.5));
+  const repY = Math.max(1, Math.round(b.size[1] / 2.6));
   const maps = getPbrMaps(texKind, b.color, repX, repY);
-  const showCapTrim = b.size[1] >= 1.4 && b.size[1] < 8 && !b.id.includes('wall');
+  const showCapTrim = b.size[1] >= 1.3 && b.size[1] < 8 && !b.id.includes('wall');
 
   return (
     <group position={b.position}>
@@ -118,18 +127,18 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
           color={b.color}
           map={maps?.map}
           bumpMap={maps?.bumpMap}
-          bumpScale={isCrate ? 0.055 : 0.04}
-          roughness={isCrate ? 0.52 : 0.78}
-          metalness={isCrate ? 0.48 : 0.16}
+          bumpScale={isCrate ? 0.065 : 0.055}
+          roughness={isCrate ? 0.56 : 0.82}
+          metalness={isCrate ? 0.44 : 0.12}
         />
       </mesh>
       {showCapTrim && (
-        <mesh position={[0, b.size[1] / 2 + 0.03, 0]} castShadow receiveShadow>
-          <boxGeometry args={[b.size[0] + 0.08, 0.06, b.size[2] + 0.08]} />
+        <mesh position={[0, b.size[1] / 2 + 0.035, 0]} castShadow receiveShadow>
+          <boxGeometry args={[b.size[0] + 0.1, 0.07, b.size[2] + 0.1]} />
           <meshStandardMaterial
-            color={isCrate ? '#0f172a' : mapId === 'outpost' ? '#927355' : '#334155'}
-            roughness={0.5}
-            metalness={isCrate ? 0.65 : 0.25}
+            color={isCrate ? '#1e293b' : mapId === 'outpost' ? '#6d4c32' : '#334155'}
+            roughness={0.62}
+            metalness={isCrate ? 0.6 : 0.2}
           />
         </mesh>
       )}
@@ -137,18 +146,141 @@ function DetailedBlock({ b, mapId }: { b: RenderBoxDescriptor; mapId: MapId }) {
   );
 }
 
+/** Multi-story Deadshot-style perimeter building facade (visual depth outside arena bounds) */
+function ScenicBuilding({
+  position,
+  rotationY = 0,
+  width = 12,
+  height = 8.5,
+  depth = 5,
+  siding = 'woodPlanks',
+  color = '#8a6242',
+  lanternSide = 1
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  width?: number;
+  height?: number;
+  depth?: number;
+  siding?: 'woodPlanks' | 'sandstone' | 'metalCrate' | 'concrete';
+  color?: string;
+  lanternSide?: number;
+}) {
+  const wallMaps = getPbrMaps(siding, color, Math.max(2, Math.round(width / 3)), Math.max(2, Math.round(height / 3)));
+  const roofMaps = getPbrMaps('metalCrate', '#3f4752', 3, 2);
+  const winMaps = getPbrMaps('windowGlass', '#243447', 1, 1);
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Main Building Body */}
+      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, depth]} />
+        <meshStandardMaterial
+          color={color}
+          map={wallMaps?.map}
+          bumpMap={wallMaps?.bumpMap}
+          bumpScale={0.07}
+          roughness={0.85}
+          metalness={siding === 'metalCrate' ? 0.45 : 0.08}
+        />
+      </mesh>
+      {/* Sloped Overhanging Roof Eave */}
+      <mesh position={[0, height + 0.45, 0]} rotation={[0.08 * lanternSide, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width + 0.9, 0.35, depth + 1.1]} />
+        <meshStandardMaterial
+          color="#464d56"
+          map={roofMaps?.map}
+          bumpMap={roofMaps?.bumpMap}
+          bumpScale={0.05}
+          roughness={0.68}
+          metalness={0.42}
+        />
+      </mesh>
+      {/* Vertical Structural Timber / Steel Corner Posts */}
+      {[-width / 2 + 0.25, 0, width / 2 - 0.25].map((px, i) => (
+        <mesh key={i} position={[px, height / 2, (depth / 2 + 0.04) * lanternSide]} castShadow>
+          <boxGeometry args={[0.32, height, 0.2]} />
+          <meshStandardMaterial color="#3b291a" roughness={0.88} />
+        </mesh>
+      ))}
+      {/* Second-Floor & First-Floor Paned Windows */}
+      {[-width * 0.28, width * 0.28].map((wx, wi) =>
+        [2.2, 5.4].map((wy, fi) =>
+          wy + 1.2 < height ? (
+            <mesh key={`${wi}-${fi}`} position={[wx, wy, (depth / 2 + 0.06) * lanternSide]}>
+              <boxGeometry args={[1.45, 1.85, 0.1]} />
+              <meshStandardMaterial
+                color="#334155"
+                map={winMaps?.map}
+                roughness={0.25}
+                metalness={0.35}
+                emissive="#f59e0b"
+                emissiveIntensity={fi === 1 ? 0.18 : 0.08}
+              />
+            </mesh>
+          ) : null
+        )
+      )}
+      {/* Hanging Warm Amber Bracket Lantern casting light onto street */}
+      <group position={[0, 4.1, (depth / 2 + 0.55) * lanternSide]}>
+        <mesh position={[0, 0.24, -0.25 * lanternSide]}>
+          <boxGeometry args={[0.14, 0.14, 0.7]} />
+          <meshStandardMaterial color="#2c1e14" roughness={0.8} />
+        </mesh>
+        <mesh>
+          <coneGeometry args={[0.34, 0.22, 8]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, -0.14, 0]}>
+          <sphereGeometry args={[0.13, 10, 10]} />
+          <meshBasicMaterial color="#ffd584" />
+        </mesh>
+        <pointLight color="#ffaa4c" intensity={12} distance={15} decay={2} />
+      </group>
+    </group>
+  );
+}
+
+function WoodBarrel({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.38, 0.36, 1.04, 14]} />
+        <meshStandardMaterial color="#6e4a2e" roughness={0.86} />
+      </mesh>
+      {[-0.32, 0.32].map((y, idx) => (
+        <mesh key={idx} position={[0, 0.52 + y, 0]}>
+          <cylinderGeometry args={[0.39, 0.39, 0.08, 14]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.35} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
+  const cliffMaps = getPbrMaps('cliffRock', '#4f4c49', 4, 2);
+  const smokestackMaps = getPbrMaps('metalCrate', '#473c36', 2, 4);
+
   if (mapId === 'ironworks') {
     return (
       <group>
-        {/* Overhead Steel Gantry Trusses + Emissive Highbay Fixtures */}
+        {/* Multi-story Industrial Buildings framing Arena Perimeter */}
+        <ScenicBuilding position={[-36, 0, -40]} width={22} height={11} depth={6} siding="metalCrate" color="#5c4638" lanternSide={1} />
+        <ScenicBuilding position={[0, 0, -41]} width={24} height={10} depth={6} siding="woodPlanks" color="#78563c" lanternSide={1} />
+        <ScenicBuilding position={[36, 0, -40]} width={22} height={11} depth={6} siding="concrete" color="#475569" lanternSide={1} />
+        <ScenicBuilding position={[-36, 0, 40]} width={22} height={11} depth={6} siding="woodPlanks" color="#74543a" lanternSide={-1} />
+        <ScenicBuilding position={[0, 0, 41]} width={24} height={10} depth={6} siding="metalCrate" color="#4d5764" lanternSide={-1} />
+        <ScenicBuilding position={[36, 0, 40]} width={22} height={11} depth={6} siding="concrete" color="#475569" lanternSide={-1} />
+
+        {/* Overhead Steel Gantry Trusses + Warm Highbay Floodlights */}
         {[-24, 0, 24].map((x) => (
           <group key={x} position={[x, 12.2, 0]}>
             <mesh castShadow>
-              <boxGeometry args={[0.9, 0.65, 68]} />
+              <boxGeometry args={[0.9, 0.65, 72]} />
               <meshStandardMaterial color="#1e293b" metalness={0.78} roughness={0.34} />
             </mesh>
-            {[-18, 0, 18].map((z) => (
+            {[-20, 0, 20].map((z) => (
               <group key={z} position={[0, -0.5, z]}>
                 <mesh>
                   <boxGeometry args={[1.4, 0.22, 2.2]} />
@@ -156,59 +288,95 @@ function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
                 </mesh>
                 <mesh position={[0, -0.13, 0]}>
                   <boxGeometry args={[1.1, 0.06, 1.8]} />
-                  <meshBasicMaterial color={z === 0 ? '#7dd3fc' : '#fde68a'} />
+                  <meshBasicMaterial color={z === 0 ? '#93c5fd' : '#fde68a'} />
                 </mesh>
               </group>
             ))}
           </group>
         ))}
-        {/* Industrial Corner Bollards & Accent Beacons */}
+
+        {/* Distant Industrial Smokestacks + Rock Ridges */}
         {[
-          [-34, -22, '#38bdf8'],
-          [-34, 22, '#38bdf8'],
-          [34, -22, '#f97316'],
-          [34, 22, '#f97316']
-        ].map(([x, z, glow], idx) => (
-          <group key={idx} position={[x as number, 0, z as number]}>
-            <mesh position={[0, 0.65, 0]} castShadow>
-              <cylinderGeometry args={[0.24, 0.28, 1.3, 12]} />
-              <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.32} />
-            </mesh>
-            <mesh position={[0, 1.24, 0]}>
-              <cylinderGeometry args={[0.21, 0.21, 0.14, 12]} />
-              <meshStandardMaterial color={glow as string} emissive={glow as string} emissiveIntensity={1.6} />
-            </mesh>
-          </group>
+          [-56, -48],
+          [-48, -52],
+          [56, 48]
+        ].map(([x, z], idx) => (
+          <mesh key={idx} position={[x, 14, z]} castShadow>
+            <cylinderGeometry args={[1.4, 2.1, 28, 14]} />
+            <meshStandardMaterial color="#4b423c" map={smokestackMaps?.map} bumpMap={smokestackMaps?.bumpMap} roughness={0.75} metalness={0.45} />
+          </mesh>
         ))}
+        <mesh position={[-55, 7, 0]} receiveShadow>
+          <boxGeometry args={[12, 16, 86]} />
+          <meshStandardMaterial color="#4b4846" map={cliffMaps?.map} bumpMap={cliffMaps?.bumpMap} bumpScale={0.08} roughness={0.95} />
+        </mesh>
+        <mesh position={[55, 7, 0]} receiveShadow>
+          <boxGeometry args={[12, 16, 86]} />
+          <meshStandardMaterial color="#4b4846" map={cliffMaps?.map} bumpMap={cliffMaps?.bumpMap} bumpScale={0.08} roughness={0.95} />
+        </mesh>
+
+        {/* Corner Supply Barrels */}
+        <WoodBarrel position={[-12, 0, -14]} />
+        <WoodBarrel position={[12, 0, 14]} />
       </group>
     );
   }
 
-  // Outpost architectural details: sunlit column finials & courtyard lanterns
+  // Outpost: Multi-story compounds + wood barrels + cliff walls + warm lanterns
   return (
     <group>
-      {[
-        [-14, -7],
-        [14, -7],
-        [-14, 7],
-        [14, 7]
-      ].map(([x, z], idx) => (
-        <group key={idx} position={[x, 0, z]}>
-          <mesh position={[0, 1.5, 0]} castShadow>
-            <cylinderGeometry args={[0.28, 0.34, 3.0, 10]} />
-            <meshStandardMaterial color="#8f7256" roughness={0.75} metalness={0.12} />
-          </mesh>
-          <mesh position={[0, 3.15, 0]}>
-            <boxGeometry args={[0.78, 0.25, 0.78]} />
-            <meshStandardMaterial color="#6e543e" roughness={0.7} />
-          </mesh>
-          <mesh position={[0, 2.35, 0]}>
-            <sphereGeometry args={[0.14, 10, 10]} />
-            <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.5} />
-          </mesh>
-        </group>
-      ))}
+      <ScenicBuilding position={[-14, 0, -22]} width={14} height={8.5} depth={5} siding="woodPlanks" color="#8c623f" lanternSide={1} />
+      <ScenicBuilding position={[14, 0, -22]} width={14} height={8.5} depth={5} siding="sandstone" color="#9c7a56" lanternSide={1} />
+      <ScenicBuilding position={[-14, 0, 22]} width={14} height={8.5} depth={5} siding="sandstone" color="#9c7a56" lanternSide={-1} />
+      <ScenicBuilding position={[14, 0, 22]} width={14} height={8.5} depth={5} siding="woodPlanks" color="#8c623f" lanternSide={-1} />
+
+      <mesh position={[-26, 6, 0]} receiveShadow>
+        <boxGeometry args={[8, 14, 52]} />
+        <meshStandardMaterial color="#6e5a4a" map={cliffMaps?.map} bumpMap={cliffMaps?.bumpMap} bumpScale={0.08} roughness={0.94} />
+      </mesh>
+      <mesh position={[26, 6, 0]} receiveShadow>
+        <boxGeometry args={[8, 14, 52]} />
+        <meshStandardMaterial color="#6e5a4a" map={cliffMaps?.map} bumpMap={cliffMaps?.bumpMap} bumpScale={0.08} roughness={0.94} />
+      </mesh>
+
+      <WoodBarrel position={[-8.5, 0, -9.5]} />
+      <WoodBarrel position={[8.5, 0, 9.5]} />
     </group>
+  );
+}
+
+function AmbientParticles({ mapId }: { mapId: MapId }) {
+  const ref = useRef<THREE.Points>(null);
+  const positions = useMemo(() => {
+    const count = 260;
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) * 40 - 40;
+      arr[i * 3 + 1] = (((Math.sin(i * 78.233) * 19283.123) % 1) + 1) * 8;
+      arr[i * 3 + 2] = (((Math.sin(i * 39.425) * 28471.77) % 1) + 1) * 40 - 40;
+    }
+    return arr;
+  }, []);
+
+  useFrame((state, delta) => {
+    if (!ref.current) return;
+    ref.current.rotation.y += delta * 0.015;
+    ref.current.position.y = -((state.clock.elapsedTime * 0.65) % 4);
+  });
+
+  return (
+    <points ref={ref}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <pointsMaterial
+        color={mapId === 'ironworks' ? '#cbd5e1' : '#fde68a'}
+        size={0.08}
+        transparent
+        opacity={0.5}
+        sizeAttenuation
+      />
+    </points>
   );
 }
 
@@ -223,30 +391,28 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
 
   const floorMaps = getPbrMaps(
     map.floorMaterial === 'sandstone' ? 'sandstone' : 'asphalt',
-    map.floorMaterial === 'sandstone' ? '#b89468' : '#242a34',
-    16,
-    16
+    map.floorMaterial === 'sandstone' ? '#b89872' : '#4a525e',
+    18,
+    18
   );
 
-  const fogColor = mapId === 'ironworks' ? '#1c2432' : '#584738';
-  const fogDensity = mapId === 'ironworks' ? 0.0085 : 0.011;
+  const fogColor = mapId === 'ironworks' ? '#242c38' : '#584738';
+  const fogDensity = mapId === 'ironworks' ? 0.0075 : 0.0095;
 
   return (
     <group>
-      <SceneEnvironment intensity={mapId === 'ironworks' ? 0.75 : 0.9} />
+      <SceneEnvironment intensity={mapId === 'ironworks' ? 0.68 : 0.85} />
       <fogExp2 attach="fog" args={[fogColor, fogDensity]} />
 
-      {/* Atmospheric GLSL Skybox w/ Solar Disc & Drifting Clouds */}
       <mesh material={skyMat}>
         <sphereGeometry args={[280, 32, 20]} />
       </mesh>
 
-      {/* Rich Key Sunlight + Hemisphere Bounce + Cool Rim Fill */}
-      <hemisphereLight args={[map.skyBottom, '#111827', 0.95]} />
+      <hemisphereLight args={[map.skyBottom, '#1f2937', 0.88]} />
       <directionalLight
-        position={[38, 60, 28]}
-        intensity={1.75}
-        color={mapId === 'outpost' ? '#fff3d6' : '#e0f2fe'}
+        position={[38, 56, 28]}
+        intensity={1.95}
+        color={mapId === 'outpost' ? '#fff0d0' : '#dbeafe'}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -257,28 +423,24 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
         shadow-camera-bottom={-58}
       />
       <directionalLight
-        position={[-30, 24, -35]}
+        position={[-32, 24, -36]}
         intensity={0.45}
-        color={mapId === 'outpost' ? '#93c5fd' : '#38bdf8'}
+        color={mapId === 'outpost' ? '#93c5fd' : '#f59e0b'}
       />
 
-      {/* PBR Textured Arena Floor */}
+      {/* Textured Natural Ground Floor (No Sci-Fi Neon Wireframe Grid) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[map.size.width + 6, map.size.depth + 6]} />
+        <planeGeometry args={[map.size.width + 16, map.size.depth + 16]} />
         <meshStandardMaterial
-          color={map.floorMaterial === 'sandstone' ? '#b89468' : '#262d38'}
+          color={map.floorMaterial === 'sandstone' ? '#b89872' : '#525b68'}
           map={floorMaps?.map}
           bumpMap={floorMaps?.bumpMap}
-          bumpScale={0.045}
-          roughness={0.82}
-          metalness={mapId === 'ironworks' ? 0.2 : 0.06}
+          bumpScale={0.055}
+          roughness={0.88}
+          metalness={0.06}
         />
       </mesh>
 
-      {/* Subtle Tactical Sector Lines */}
-      <gridHelper args={[Math.max(map.size.width, map.size.depth), 16, '#0ea5e9', '#1e293b']} position={[0, 0.012, 0]} />
-
-      {/* Textured Map Geometry */}
       {boxes.map((b) =>
         b.kind === 'ramp' ? (
           <RampMesh key={b.id} desc={b} mapId={mapId} />
@@ -287,8 +449,8 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
         )
       )}
 
-      {/* Architectural Dressing */}
       <ArenaArchitecturalProps mapId={mapId} />
+      <AmbientParticles mapId={mapId} />
     </group>
   );
 }

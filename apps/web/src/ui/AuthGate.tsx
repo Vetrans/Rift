@@ -1,7 +1,10 @@
 import type { PublicUserDTO } from '@deadshot-oss/shared';
+import { Canvas } from '@react-three/fiber';
 import { motion } from 'framer-motion';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { BlurredArenaDiorama } from '../game/LobbyBackdrop.js';
 import { api, setAuthToken } from '../lib/api.js';
 
 interface AuthGateProps {
@@ -90,8 +93,21 @@ export function AuthGate({ user, onAuthenticated }: AuthGateProps) {
     }
   };
 
+  const show3dBg = import.meta.env?.MODE !== 'test' && typeof WebGLRenderingContext !== 'undefined';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0c0e12]/90 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0c0e12]/40">
+      {show3dBg && (
+        <div className="pointer-events-none fixed inset-0 -z-10 blur-[6px] scale-105 opacity-90">
+          <Canvas
+            dpr={[1, 1.25]}
+            gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+            camera={{ position: [0, 1.5, 2], fov: 62 }}
+          >
+            <BlurredArenaDiorama />
+          </Canvas>
+        </div>
+      )}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}

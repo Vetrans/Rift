@@ -36,6 +36,20 @@ interface SprayDecal {
   color: string;
 }
 
+interface ShellCasing {
+  id: number;
+  pos: [number, number, number];
+  vel: [number, number, number];
+  rot: [number, number, number];
+  expiresAt: number;
+}
+
+interface BulletImpact {
+  id: number;
+  pos: Vec3;
+  expiresAt: number;
+}
+
 interface FirstPersonSceneProps {
   room: LobbyRoomSummary;
   myUserId: string;
@@ -71,11 +85,14 @@ function MatchWorld({
   const [tracers, setTracers] = useState<TracerLine[]>([]);
   const [sprays, setSprays] = useState<SprayDecal[]>([]);
   const [muzzleFlash, setMuzzleFlash] = useState(false);
+  const [casings, setCasings] = useState<ShellCasing[]>([]);
+  const [impacts, setImpacts] = useState<BulletImpact[]>([]);
 
   const keysRef = useRef<Set<string>>(new Set());
   const yawRef = useRef(0);
   const pitchRef = useRef(0);
   const adsRef = useRef(false);
+  const adsBlendRef = useRef(0);
   const activeSlotRef = useRef<ActiveSlot>(0);
   const seqRef = useRef(0);
   const recoilRef = useRef(0);
@@ -120,6 +137,32 @@ function MatchWorld({
     lastShotAtRef.current = now;
     muzzleFlashUntilRef.current = now + 55;
     setMuzzleFlash(true);
+    // Eject tumbling 3D brass shell casing from right ejection port
+    if (viewmodelRef.current && spec.id !== 'shotgun') {
+      const right = new THREE.Vector3(1, 0, 0).applyEuler(camera.rotation);
+      const up = new THREE.Vector3(0, 1, 0).applyEuler(camera.rotation);
+      const fwd = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+      const spawnPos = camera.position
+        .clone()
+        .addScaledVector(fwd, 0.35)
+        .addScaledVector(right, settings.general.leftHanded ? -0.18 : 0.18)
+        .addScaledVector(up, -0.1);
+      const sign = settings.general.leftHanded ? -1 : 1;
+      setCasings((prev) => [
+        ...prev.slice(-10),
+        {
+          id: Math.random(),
+          pos: [spawnPos.x, spawnPos.y, spawnPos.z],
+          vel: [
+            right.x * 2.1 * sign + (Math.random() - 0.5) * 0.4,
+            1.6 + Math.random() * 0.6,
+            right.z * 2.1 * sign + (Math.random() - 0.5) * 0.4
+          ],
+          rot: [Math.random() * 3, Math.random() * 3, Math.random() * 3],
+          expiresAt: now + 700
+        }
+      ]);
+    }
     netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
     soundEngine.playShot(spec.id);
     recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
@@ -282,7 +325,9 @@ function MatchWorld({
       }),
       netClient.on('tracer', (t) => {
         if (!settings.video.fpBulletTracers) return;
-        setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, expiresAt: performance.now() + 140 }]);
+        const nowPerf = performance.now();
+        setTracers((prev) => [...prev.slice(-24), { id: Math.random(), ...t, expiresAt: nowPerf + 140 }]);
+        setImpacts((prev) => [...prev.slice(-18), { id: Math.random(), pos: t.to, expiresAt: nowPerf + 3500 }]);
       })
     ];
     return () => unsubs.forEach((u) => u());
@@ -347,29 +392,50 @@ function MatchWorld({
       persp.updateProjectionMatrix();
     }
 
-    // Viewmodel positioning attached to camera
+    // Viewmodel positioning attached to camera w/ smooth ADS lerp to center optic sight
     recoilRef.current = Math.max(0, recoilRef.current - dt * 0.65);
+    const targetAds = adsRef.current && activeSlotRef.current === 0 ? 1 : 0;
+    adsBlendRef.current += (targetAds - adsBlendRef.current) * Math.min(1, dt * 16);
+    const adsBlend = adsBlendRef.current;
+
     if (viewmodelRef.current) {
       const handSign = settings.general.leftHanded ? -1 : 1;
-      const adsBlend = adsRef.current && activeSlotRef.current === 0 ? 1 : 0;
-      const swayX = Math.sin(state.clock.elapsedTime * 6) * (Math.hypot(p.vel.x, p.vel.z) > 1 ? 0.008 : 0.001);
-      const swayY = Math.abs(Math.cos(state.clock.elapsedTime * 6)) * (Math.hypot(p.vel.x, p.vel.z) > 1 ? 0.008 : 0.001);
+      const moveSpeed = Math.hypot(p.vel.x, p.vel.z);
+      const swayAmp = (1 - adsBlend * 0.85) * (moveSpeed > 1 ? 0.009 : 0.0012);
+      const swayX = Math.sin(state.clock.elapsedTime * 6.5) * swayAmp;
+      const swayY = Math.abs(Math.cos(state.clock.elapsedTime * 6.5)) * swayAmp;
 
       viewmodelRef.current.position.copy(camera.position);
       viewmodelRef.current.rotation.copy(camera.rotation);
-      viewmodelRef.current.translateX(handSign * (0.22 * (1 - adsBlend * 0.92)) + swayX);
-      viewmodelRef.current.translateY(-0.2 + adsBlend * 0.055 - swayY);
-      viewmodelRef.current.translateZ(-0.42 + recoilRef.current * 0.45);
+      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX);
+      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY);
+      viewmodelRef.current.translateZ(-0.38 * (1 - adsBlend) - 0.22 * adsBlend + recoilRef.current * 0.45);
+      viewmodelRef.current.rotateY(handSign * 0.055 * (1 - adsBlend));
       viewmodelRef.current.rotateX(recoilRef.current);
     }
 
-    // Expire tracers & muzzle flash
+    // Expire tracers, muzzle flash, tumbling brass casings & wall impacts
     const nowPerf = performance.now();
     if (muzzleFlash && nowPerf > muzzleFlashUntilRef.current) {
       setMuzzleFlash(false);
     }
     if (tracers.some((t) => t.expiresAt <= nowPerf)) {
       setTracers((prev) => prev.filter((t) => t.expiresAt > nowPerf));
+    }
+    if (casings.length > 0) {
+      setCasings((prev) =>
+        prev
+          .filter((c) => c.expiresAt > nowPerf)
+          .map((c) => ({
+            ...c,
+            pos: [c.pos[0] + c.vel[0] * dt, c.pos[1] + c.vel[1] * dt, c.pos[2] + c.vel[2] * dt],
+            vel: [c.vel[0], c.vel[1] - 9.8 * dt, c.vel[2]],
+            rot: [c.rot[0] + dt * 18, c.rot[1] + dt * 14, c.rot[2] + dt * 22]
+          }))
+      );
+    }
+    if (impacts.some((im) => im.expiresAt <= nowPerf)) {
+      setImpacts((prev) => prev.filter((im) => im.expiresAt > nowPerf));
     }
 
     // Throttle HUD React updates (~20 Hz)
@@ -466,6 +532,22 @@ function MatchWorld({
           </mesh>
         );
       })}
+
+      {/* Tumbling 3D Brass Shell Casings */}
+      {casings.map((c) => (
+        <mesh key={c.id} position={c.pos} rotation={c.rot}>
+          <cylinderGeometry args={[0.009, 0.009, 0.036, 8]} />
+          <meshStandardMaterial color="#f59e0b" metalness={0.92} roughness={0.22} />
+        </mesh>
+      ))}
+
+      {/* Bullet Impact Marks */}
+      {impacts.map((im) => (
+        <mesh key={im.id} position={[im.pos.x, im.pos.y, im.pos.z]}>
+          <sphereGeometry args={[0.045, 6, 6]} />
+          <meshBasicMaterial color="#1f2937" />
+        </mesh>
+      ))}
 
       {/* Floor Spray Decals */}
       {sprays.map((sp) => (

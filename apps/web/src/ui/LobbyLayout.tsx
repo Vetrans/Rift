@@ -13,7 +13,7 @@ import { Canvas } from '@react-three/fiber';
 import { Coins, Copy, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { LobbyBackdrop } from '../game/LobbyBackdrop.js';
+import { BlurredArenaDiorama, LobbyBackdrop } from '../game/LobbyBackdrop.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from '../game/netClient.js';
 import { api, type ChallengeGroup } from '../lib/api.js';
 import { soundEngine } from '../lib/audio.js';
@@ -86,22 +86,35 @@ export function LobbyLayout({
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white">
-      {/* 3D Tactical Armory Bay Backdrop */}
+      {/* 3D Blurred Map Diorama + Sharp Hero Tactical Operator Showcase */}
       {nav === 'play' && !privateRoom && (
-        <div className="pointer-events-none absolute inset-0 z-0">
-          <Canvas
-            shadows
-            dpr={[1, 1.5]}
-            gl={{
-              antialias: true,
-              toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.15
-            }}
-            camera={{ position: [0, 0.52, 3.25], fov: 40 }}
-          >
-            <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
-          </Canvas>
-        </div>
+        <>
+          <div className="pointer-events-none absolute inset-0 z-0 blur-[5px] scale-105 opacity-95">
+            <Canvas
+              dpr={[1, 1.25]}
+              gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+              camera={{ position: [0, 1.5, 2], fov: 62 }}
+            >
+              <BlurredArenaDiorama />
+            </Canvas>
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/65" />
+          <div className="pointer-events-none absolute inset-0 z-0">
+            <Canvas
+              shadows
+              dpr={[1, 1.5]}
+              gl={{
+                alpha: true,
+                antialias: true,
+                toneMapping: THREE.ACESFilmicToneMapping,
+                toneMappingExposure: 1.15
+              }}
+              camera={{ position: [0.06, 1.24, 1.85], fov: 38 }}
+            >
+              <LobbyBackdrop user={user} showcaseWeapon={showcaseWeapon} />
+            </Canvas>
+          </div>
+        </>
       )}
 
       {/* Top Header */}

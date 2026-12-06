@@ -45,25 +45,33 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec3 dir = normalize(vWorldPos);
     float h = clamp(dir.y, -0.2, 1.0);
-    float skyBlend = smoothstep(-0.04, 0.65, h);
+    float skyBlend = smoothstep(-0.04, 0.62, h);
     vec3 col = mix(uBottomColor, uTopColor, skyBlend);
 
-    // Horizon warm atmospheric scatter band
-    float horizonGlow = exp(-abs(dir.y) * 9.5);
-    col += mix(uBottomColor, vec3(1.0, 0.78, 0.55), 0.35) * horizonGlow * 0.42;
+    // Subtle twilight/aurora horizon band
+    float angle = atan(dir.z, dir.x);
+    float ribbon = sin(angle * 3.0 + uTime * 0.05) * 0.5 + 0.5;
+    float horizonGlow = exp(-abs(dir.y - 0.06) * 8.0);
+    col += mix(vec3(0.45, 0.25, 0.65), vec3(0.98, 0.72, 0.45), ribbon) * horizonGlow * 0.28;
 
     // Soft drifting sky clouds
     if (dir.y > 0.02) {
-      vec2 uv = dir.xz / (dir.y + 0.22) * 1.4 + vec2(uTime * 0.008, uTime * 0.004);
+      vec2 uv = dir.xz / (dir.y + 0.24) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
       float c = fbm(uv);
-      float cloudMask = smoothstep(0.48, 0.82, c) * smoothstep(0.02, 0.22, dir.y);
-      col = mix(col, mix(uBottomColor, vec3(0.96, 0.98, 1.0), 0.7), cloudMask * 0.48);
+      float cloudMask = smoothstep(0.46, 0.84, c) * smoothstep(0.02, 0.24, dir.y);
+      col = mix(col, mix(uBottomColor, vec3(0.95, 0.97, 1.0), 0.72), cloudMask * 0.46);
     }
 
-    // Sun disc + Mie halo
+    // Distant jagged mountain ridge silhouette around horizon
+    float mHeight = 0.03 + 0.095 * fbm(vec2(angle * 3.2, 1.7));
+    if (dir.y < mHeight && dir.y > -0.05) {
+      col = mix(col, uBottomColor * 0.26, smoothstep(mHeight, mHeight - 0.012, dir.y));
+    }
+
+    // Sun / Moon disc + Mie scatter halo
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
     col += vec3(1.0, 0.88, 0.68) * pow(sunDot, 22.0) * 0.45;
-    col += vec3(1.0, 0.96, 0.88) * smoothstep(0.9985, 0.9996, sunDot) * 1.6;
+    col += vec3(1.0, 0.96, 0.88) * smoothstep(0.9985, 0.9996, sunDot) * 1.65;
 
     gl_FragColor = vec4(col, 1.0);
   }
