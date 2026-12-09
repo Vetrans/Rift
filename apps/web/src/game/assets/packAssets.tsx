@@ -669,6 +669,178 @@ export function PackWeaponModel({
   );
 }
 
+const HIDE_FPS_ARMS_RULES: PbrBindingRule[] = [
+  { match: 'fps_arms', hide: true },
+  { match: 'arm', hide: true },
+  { match: 'sleeve', hide: true },
+  { match: 'hardknuckle', hide: true },
+  { match: 'v_l_skin', hide: true },
+  { match: 'glove', hide: true },
+  { match: 'shape_', hide: true },
+  { match: '__default', hide: true },
+  { match: 'crosshair', hide: true }
+];
+
+const THIRD_PERSON_TARGET_LEN: Record<WeaponId | 'pistol' | 'frag', number> = {
+  ar: 0.88,
+  smg: 0.56,
+  sniper: 1.18,
+  shotgun: 0.86,
+  pistol: 0.3,
+  frag: 0.14
+};
+
+const CHARACTER_HAND_MOUNTS: Record<
+  WeaponId,
+  { pos: [number, number, number]; rot: [number, number, number] }
+> = {
+  ar: { pos: [0.33, 0.92, -0.1], rot: [-0.38, -0.24, 0.06] },
+  smg: { pos: [0.34, 0.87, -0.09], rot: [-0.34, -0.32, 0.08] },
+  sniper: { pos: [0.42, 1.4, -0.25], rot: [0.76, -0.18, 0.06] },
+  shotgun: { pos: [0.58, 0.94, -0.13], rot: [-0.46, -0.22, 0.14] }
+};
+
+function normalizeThirdPersonMesh(root: THREE.Object3D, key: WeaponId | 'pistol' | 'frag', yawFlip: number) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  root.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (m.isMesh && m.visible) {
+      box.union(new THREE.Box3().setFromObject(m));
+    }
+  });
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  const maxDim = Math.max(0.001, size.z, size.x, size.y);
+  const targetLen = THIRD_PERSON_TARGET_LEN[key];
+  const scale = targetLen / maxDim;
+  const rotSign = yawFlip !== 0 ? -1 : 1;
+  // Place rear pistol grip / center near [0,0,0] with barrel extending forward along -Z
+  const gripFwdBias = key === 'frag' ? 0 : -targetLen * 0.22;
+  return {
+    scale,
+    offset: [
+      -center.x * scale * rotSign,
+      -center.y * scale,
+      -center.z * scale * rotSign + gripFwdBias
+    ] as [number, number, number]
+  };
+}
+
+function ThirdPersonFbxInner({
+  keyId,
+  cfg,
+  skinColorTint
+}: {
+  keyId: WeaponId | 'pistol' | 'frag';
+  cfg: PackWeaponConfig;
+  skinColorTint?: string;
+}) {
+  const fbx = useLoader(FBXLoader, cfg.url);
+  const { cloned, scale, offset } = useMemo(() => {
+    const c = cloneSkinned(fbx);
+    applyPbrBindings(c, [...HIDE_FPS_ARMS_RULES, ...cfg.rules], true);
+    if (skinColorTint) {
+      c.traverse((obj) => {
+        const m = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (m && !m.name.toLowerCase().includes('lens') && !m.name.toLowerCase().includes('glass')) {
+          m.color.lerp(new THREE.Color(skinColorTint), 0.35);
+        }
+      });
+    }
+    const norm = normalizeThirdPersonMesh(c, keyId, Math.PI);
+    return { cloned: c, ...norm };
+  }, [fbx, cfg, keyId, skinColorTint]);
+
+  return (
+    <group position={offset} rotation={[0, Math.PI, 0]} scale={[scale, scale, scale]}>
+      <primitive object={cloned} />
+    </group>
+  );
+}
+
+function ThirdPersonGlbInner({
+  keyId,
+  cfg,
+  skinColorTint
+}: {
+  keyId: WeaponId | 'pistol' | 'frag';
+  cfg: PackWeaponConfig;
+  skinColorTint?: string;
+}) {
+  const gltf = useLoader(GLTFLoader, cfg.url);
+  const { cloned, scale, offset } = useMemo(() => {
+    const c = cloneSkinned(gltf.scene);
+    c.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        if (o.name.toLowerCase().includes('arm')) {
+          o.visible = false;
+          return;
+        }
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (skinColorTint) {
+          const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          if (m) m.color.lerp(new THREE.Color(skinColorTint), 0.35);
+        }
+      }
+    });
+    const norm = normalizeThirdPersonMesh(c, keyId, 0);
+    return { cloned: c, ...norm };
+  }, [gltf, keyId, skinColorTint]);
+
+  return (
+    <group position={offset} rotation={[0, 0, 0]} scale={[scale, scale, scale]}>
+      <primitive object={cloned} />
+    </group>
+  );
+}
+
+export function PackThirdPersonWeapon({
+  weaponId,
+  activeSlot,
+  skinColorTint
+}: {
+  weaponId: WeaponId;
+  activeSlot: ActiveSlot;
+  skinColorTint?: string;
+}) {
+  const mount = CHARACTER_HAND_MOUNTS[weaponId];
+  const pos = mount.pos;
+  const rot = mount.rot;
+
+  if (activeSlot === 1) {
+    return (
+      <group position={mount.pos} rotation={mount.rot}>
+        <mesh position={[0, 0, -0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.015, 0.017, 0.12, 8]} />
+          <meshStandardMaterial color="#141820" roughness={0.68} />
+        </mesh>
+        <mesh position={[0, 0.008, -0.17]} castShadow>
+          <boxGeometry args={[0.006, 0.026, 0.22]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.18} />
+        </mesh>
+      </group>
+    );
+  }
+
+  const key: WeaponId | 'pistol' | 'frag' =
+    activeSlot === 3 ? 'pistol' : activeSlot === 2 ? 'frag' : weaponId;
+  const cfg = PACK_WEAPONS[key];
+
+  return (
+    <group position={pos} rotation={rot}>
+      {cfg.format === 'glb' ? (
+        <ThirdPersonGlbInner keyId={key} cfg={cfg} skinColorTint={skinColorTint} />
+      ) : (
+        <ThirdPersonFbxInner keyId={key} cfg={cfg} skinColorTint={skinColorTint} />
+      )}
+    </group>
+  );
+}
+
 export function PackWorldGrenadeModel() {
   const cfg = PACK_WEAPONS.frag;
   const fbx = useLoader(FBXLoader, cfg.url);

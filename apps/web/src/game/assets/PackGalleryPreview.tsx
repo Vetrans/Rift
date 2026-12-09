@@ -102,7 +102,7 @@ export function PackGalleryPreview() {
     ? [0, 0, 0]
     : isSingleMap
     ? [18, 13, 18]
-    : [0, 1.35, 5.2];
+    : [0, 1.35, 6.2];
 
   return (
     <div className="flex h-full w-full flex-col bg-[#05070e] text-white">

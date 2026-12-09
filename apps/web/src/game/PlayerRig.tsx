@@ -10,9 +10,9 @@ import {
   useAssetManifest,
   type CharacterAnimState
 } from './assets/blenderAssets.js';
-import { PackCharacterModel } from './assets/packAssets.js';
+import { PackCharacterModel, PackThirdPersonWeapon } from './assets/packAssets.js';
 import { getPbrMaps } from './materials/pbrTextures.js';
-import { WeaponMesh } from './weapons/WeaponModels.js';
+import { buildWeaponAppearance, WeaponMesh } from './weapons/WeaponModels.js';
 
 export type CharacterArchetype = 'vanguard' | 'ghost' | 'assassin' | 'breacher';
 
@@ -577,6 +577,15 @@ export function PlayerRig({
         <WithBlenderFallback fallback={proceduralBody}>
           <group ref={packPoseRef}>
             <PackCharacterModel weaponId={weaponId} isMoving={glbAnimState === 'walk'} />
+            <WithBlenderFallback fallback={null}>
+              <PackThirdPersonWeapon
+                weaponId={weaponId}
+                activeSlot={activeSlot}
+                skinColorTint={
+                  skinId.startsWith('default_') ? undefined : buildWeaponAppearance(skinId, 'flawless').primaryColor
+                }
+              />
+            </WithBlenderFallback>
           </group>
         </WithBlenderFallback>
       )}
