@@ -262,9 +262,9 @@ export function FirstPersonArms({
   }
 
   const leftHandPos: [number, number, number] = [
-    -0.014 * armSign,
-    -0.035 - reloadDip * 0.14,
-    -0.23 + reloadDip * 0.12
+    -0.016 * armSign,
+    -0.052 - reloadDip * 0.14,
+    -0.25 + reloadDip * 0.12
   ];
   const rightHandPos: [number, number, number] = [0.005 * armSign, -0.062, 0.052];
 

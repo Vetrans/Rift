@@ -268,4 +268,25 @@ describe('fix-pass server security, occlusion, concurrency, and validation', () 
     hub.close();
     await app.close();
   });
+
+  it('allows CORS preflight PATCH for settings and profile routes', async () => {
+    const app = await buildApp({
+      googleClientId: TEST_CLIENT_ID,
+      jwtSecret: TEST_JWT_SECRET,
+      corsOrigin: 'https://rift-fps.vercel.app',
+      jwksOverride: localJwks
+    });
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/profile/settings',
+      headers: {
+        origin: 'https://rift-fps.vercel.app',
+        'access-control-request-method': 'PATCH',
+        'access-control-request-headers': 'content-type,authorization'
+      }
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(String(preflight.headers['access-control-allow-methods'] ?? '')).toContain('PATCH');
+    await app.close();
+  });
 });

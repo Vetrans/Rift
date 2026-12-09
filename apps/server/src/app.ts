@@ -26,6 +26,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cors, {
     origin: opts.corsOrigin.split(',').map((s) => s.trim()),
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: false
   });
   await app.register(rateLimit, { max: 240, timeWindow: '1 minute' });

@@ -217,7 +217,7 @@ export function PlayerRig({
 
     if (rootRef.current) {
       rootRef.current.position.set(s.x, s.y, s.z);
-      rootRef.current.rotation.y = idleSpin ? Math.sin(state.clock.elapsedTime * 0.48) * 0.16 : s.yaw;
+      rootRef.current.rotation.y = idleSpin ? s.yaw + Math.sin(state.clock.elapsedTime * 0.48) * 0.18 : s.yaw;
     }
 
     const blendAlpha = 1 - Math.exp(-16 * dt);

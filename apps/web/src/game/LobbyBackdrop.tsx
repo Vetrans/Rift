@@ -93,7 +93,6 @@ export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: numb
         <PackMapProp piece="Jug_01" position={[-2.1, 0.0, -2.6]} rotation={[0, 0.2, 0]} scale={0.01} />
         <PackMapProp piece="Box_01" position={[2.8, 0.0, -3.6]} rotation={[0, -0.5, 0]} scale={0.011} />
         <PackMapProp piece="Jug_02" position={[2.1, 0.0, -2.8]} rotation={[0, -0.3, 0]} scale={0.01} />
-        <PackMapProp piece="Building_01" position={[0, 0.0, -11.5]} rotation={[0, 0, 0]} scale={0.012} />
       </WithBlenderFallback>
     </>
   );
@@ -113,13 +112,13 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   useEffect(() => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.04, 0);
+      camera.lookAt(0, 0.96, 0);
     }
   }, [camera]);
 
   useFrame((state) => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 1.04, 0);
+      camera.lookAt(0, 0.96, 0);
     }
     if (groupRef.current) {
       groupRef.current.rotation.y = -0.22 + Math.sin(state.clock.elapsedTime * 0.45) * 0.08;
@@ -128,7 +127,7 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   return (
     <>
-      <BlurredArenaDiorama lookY={1.04} lookZ={0} />
+      <BlurredArenaDiorama lookY={0.96} lookZ={0} />
       <directionalLight position={[2.8, 4.8, 4.6]} intensity={2.2} color="#fff7ed" castShadow />
       <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.45} color="#22d3ee" />
       <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.25} color="#a855f7" />
@@ -148,6 +147,7 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
         </mesh>
         <PlayerRig
           position={[0, 0, 0]}
+          yaw={Math.PI}
           weaponId={showcaseWeapon}
           activeSlot={showcaseSlot}
           skinId={user.equippedSkins[showcaseWeapon]}
