@@ -60,6 +60,7 @@ export const DEFAULT_KEYBINDS: Record<string, string> = {
   slide: 'ShiftLeft',
   reload: 'KeyR',
   weapon1: 'Digit1',
+  pistol: 'Digit2',
   knife: 'Digit3',
   frag: 'Digit4',
   fragAlt: 'KeyG',

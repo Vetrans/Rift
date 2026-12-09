@@ -2,6 +2,8 @@ import type { ActiveSlot, PublicUserDTO, WeaponId } from '@rift/shared';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { WithBlenderFallback } from './assets/blenderAssets.js';
+import { PackMapProp } from './assets/packAssets.js';
 import { SceneEnvironment } from './environments/SceneEnvironment.js';
 import { getPbrMaps } from './materials/pbrTextures.js';
 import { PlayerRig } from './PlayerRig.js';
@@ -74,7 +76,7 @@ export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: numb
         <pointLight position={[-3.2, 1.4, 1]} color="#a855f7" intensity={16} distance={15} />
       </group>
 
-      {/* Background Overhead Steel Gantry + Horizon Beacon */}
+      {/* Background Overhead Steel Gantry + Horizon Beacon + Modular Blender Hangar Props */}
       <group position={[0, 4.8, -14]}>
         <mesh>
           <boxGeometry args={[16, 0.75, 1.2]} />
@@ -86,6 +88,13 @@ export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: numb
         </mesh>
         <pointLight position={[0, 1.2, 2]} color="#38bdf8" intensity={16} distance={16} />
       </group>
+      <WithBlenderFallback fallback={null}>
+        <PackMapProp piece="Box_01" position={[-2.9, 0.0, -3.4]} rotation={[0, 0.45, 0]} scale={0.011} />
+        <PackMapProp piece="Jug_01" position={[-2.1, 0.0, -2.6]} rotation={[0, 0.2, 0]} scale={0.01} />
+        <PackMapProp piece="Box_01" position={[2.8, 0.0, -3.6]} rotation={[0, -0.5, 0]} scale={0.011} />
+        <PackMapProp piece="Jug_02" position={[2.1, 0.0, -2.8]} rotation={[0, -0.3, 0]} scale={0.01} />
+        <PackMapProp piece="Building_01" position={[0, 0.0, -11.5]} rotation={[0, 0, 0]} scale={0.012} />
+      </WithBlenderFallback>
     </>
   );
 }

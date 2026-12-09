@@ -20,6 +20,13 @@ import { FriendsDrawer } from './FriendsDrawer.js';
 import { RiftWordmark } from './RiftLogo.js';
 import { SettingsModal } from './SettingsModal.js';
 
+const OPERATOR_CLASS_TITLES: Record<WeaponId, string> = {
+  ar: 'Vanguard',
+  smg: 'Ghost',
+  sniper: 'Assassin',
+  shotgun: 'Breacher'
+};
+
 interface LobbyLayoutProps {
   user: PublicUserDTO;
   onlineCount: number;
@@ -187,9 +194,16 @@ export function LobbyLayout({
 
             {/* Bottom Last-Used Operator Summary & Deployment Bar */}
             <div className="flex flex-col items-center justify-between gap-4 pb-2 md:flex-row md:items-end">
-              <div className="rounded-lg border border-white/10 bg-[#060914]/75 px-3.5 py-2 backdrop-blur-xl">
-                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Active Loadout</div>
-                <div className="text-xs font-bold text-cyan-300">{lastWeaponSpec.name}</div>
+              <div className="relative overflow-hidden rounded-lg border border-white/10 bg-[#060914]/80 px-4 py-2.5 backdrop-blur-xl">
+                <div className="absolute inset-y-0 left-0 w-[2px] bg-gradient-to-b from-cyan-400 to-violet-500" />
+                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                  Active Loadout · {OPERATOR_CLASS_TITLES[lastWeapon]}
+                </div>
+                <div className="mt-0.5 flex items-center gap-2 text-xs font-bold text-cyan-300">
+                  <span>{lastWeaponSpec.name}</span>
+                  <span className="text-slate-500">·</span>
+                  <span className="font-mono text-[11px] text-slate-300">Sidearm: Pistol</span>
+                </div>
               </div>
 
               {/* Match Host & Join Code Dock */}

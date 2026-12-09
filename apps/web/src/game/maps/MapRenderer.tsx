@@ -4,6 +4,7 @@ import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SceneEnvironment } from '../environments/SceneEnvironment.js';
 import { GlbMapMesh, WithBlenderFallback, resolveMapAsset, useAssetManifest } from '../assets/blenderAssets.js';
+import { PackMapProp } from '../assets/packAssets.js';
 import { getPbrMaps, getSoftParticleTexture, type TextureKind } from '../materials/pbrTextures.js';
 import { createSkyMaterial } from '../shaders/fxShaders.js';
 
@@ -547,6 +548,20 @@ function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
             <meshStandardMaterial color="#4b5563" roughness={0.68} metalness={0.48} />
           </mesh>
         ))}
+
+        {/* Blender Modular Map Props (Crates, Bricks, Wood Planks, Perimeter Buildings) */}
+        <WithBlenderFallback fallback={null}>
+          <PackMapProp piece="Building_01" position={[-54, 0, -6]} rotation={[0, Math.PI / 2, 0]} scale={0.016} />
+          <PackMapProp piece="Building_01" position={[54, 0, 6]} rotation={[0, -Math.PI / 2, 0]} scale={0.016} />
+          <PackMapProp piece="Box_01" position={[-35, 0.37, 16.5]} scale={0.01} />
+          <PackMapProp piece="Box_01" position={[35, 0.37, -16.5]} scale={0.01} />
+          <PackMapProp piece="Brick_01" position={[-12, 0.11, -18]} scale={0.012} />
+          <PackMapProp piece="Brick_01" position={[12, 0.11, 18]} scale={0.012} />
+          <PackMapProp piece="WoodPlank_01" position={[-10.5, 0.02, 5]} rotation={[0, 0.4, 0]} scale={0.014} />
+          <PackMapProp piece="WoodPlank_02" position={[10.5, 0.02, -5]} rotation={[0, -0.5, 0]} scale={0.014} />
+          <PackMapProp piece="WallPart_01" position={[-42, 0, -32]} scale={0.01} />
+          <PackMapProp piece="WallPart_01" position={[42, 0, 32]} scale={0.01} />
+        </WithBlenderFallback>
       </group>
     );
   }
@@ -601,6 +616,21 @@ function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
       <WoodBarrel position={[13.4, 0, 9.2]} />
       <WoodBarrel position={[-4.9, 0, -10.8]} />
       <WoodBarrel position={[4.9, 0, 10.8]} />
+
+      {/* Blender Villa Amphora Jugs, Perimeter Masonry, & Manor Buildings */}
+      <WithBlenderFallback fallback={null}>
+        <PackMapProp piece="Building_01" position={[-28, 0, -8]} rotation={[0, Math.PI / 2, 0]} scale={0.014} />
+        <PackMapProp piece="Building_01" position={[28, 0, 8]} rotation={[0, -Math.PI / 2, 0]} scale={0.014} />
+        <PackMapProp piece="Jug_01" position={[-13.4, 0, -1.5]} scale={0.015} />
+        <PackMapProp piece="Jug_02" position={[-13.4, 0, 1.5]} scale={0.015} />
+        <PackMapProp piece="Jug_01" position={[13.4, 0, -1.5]} scale={0.015} />
+        <PackMapProp piece="Jug_02" position={[13.4, 0, 1.5]} scale={0.015} />
+        <PackMapProp piece="Box_01" position={[-19, 0.37, -11]} scale={0.01} />
+        <PackMapProp piece="Box_01" position={[19, 0.37, 11]} scale={0.01} />
+        <PackMapProp piece="Wall_02" position={[-19, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.01} />
+        <PackMapProp piece="Wall_02" position={[19, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.01} />
+        <PackMapProp piece="WoodPlank_03" position={[-6, 0.02, -9]} rotation={[0, 0.25, 0]} scale={0.014} />
+      </WithBlenderFallback>
 
       {/* Outer Cypress Trees & Rolling Vineyard Horizon Hills */}
       {[

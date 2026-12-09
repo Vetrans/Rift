@@ -1,5 +1,5 @@
 export type WeaponId = 'ar' | 'smg' | 'sniper' | 'shotgun';
-export type ActiveSlot = 0 | 1 | 2; // 0 = Primary Gun, 1 = Knife, 2 = Frag Grenade
+export type ActiveSlot = 0 | 1 | 2 | 3; // 0 = Primary Gun, 1 = Knife, 2 = Frag Grenade, 3 = Secondary Pistol
 export type MapId = 'factory' | 'vineyard';
 export type GameMode = 'ffa' | 'tdm';
 export type TeamId = 0 | 1; // 0 = Alpha (Blue / FFA), 1 = Bravo (Red)
@@ -157,6 +157,7 @@ export interface PlayerSimState {
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
   ammo: number;
+  pistolAmmo?: number;
   nadesLeft: number;
   reloadingUntil: number;
 }

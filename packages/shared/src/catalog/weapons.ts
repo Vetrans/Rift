@@ -81,6 +81,26 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
 
 export const WEAPON_LIST: WeaponSpec[] = Object.values(WEAPONS);
 
+export const PISTOL_SPEC = {
+  id: 'pistol' as const,
+  name: 'Tactical Pistol',
+  shortLabel: 'Pistol',
+  rangeLabel: 'Medium' as const,
+  magSize: 12,
+  rpm: 380,
+  baseDamage: 24,
+  headshotMult: 1.75,
+  reloadSec: 1.25,
+  adsFov: 74,
+  moveSpeedMult: 1.08,
+  pellets: 1,
+  hipSpreadRad: 0.018,
+  adsSpreadRad: 0.003,
+  recoilPitchRad: 0.018,
+  recoilYawRad: 0.006,
+  maxRange: 85
+};
+
 export const KNIFE_SPEC = {
   id: 'knife' as const,
   name: 'Combat Knife',

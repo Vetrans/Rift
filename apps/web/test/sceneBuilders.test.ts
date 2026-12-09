@@ -10,6 +10,7 @@ import {
 } from '../src/game/assets/blenderAssets.js';
 import { getMapRenderBoxes } from '../src/game/maps/MapRenderer.js';
 import { getCharacterForWeapon } from '../src/game/PlayerRig.js';
+import { PACK_CHARACTERS, PACK_WEAPONS } from '../src/game/assets/packAssets.js';
 import { buildWeaponAppearance } from '../src/game/weapons/WeaponModels.js';
 import { buildBoxGlb, extractMapDataFromGlb } from '../../../scripts/sync-blender-assets.mjs';
 
@@ -125,5 +126,12 @@ describe('3D scene builders, gun-linked operators, nade radar, and Factory/Viney
       min: { x: -8, y: 0, z: -2 },
       max: { x: -2, y: 3, z: 2 }
     });
+  });
+
+  it('registers Blender pack configs for all 4 operators and 6 weapon/utility viewmodels', () => {
+    expect(Object.keys(PACK_CHARACTERS).sort()).toEqual(['ar', 'shotgun', 'smg', 'sniper']);
+    expect(Object.keys(PACK_WEAPONS).sort()).toEqual(['ar', 'frag', 'pistol', 'shotgun', 'smg', 'sniper']);
+    expect(PACK_WEAPONS.pistol.rules.some((r) => r.match === 'shape_' && r.hide)).toBe(true);
+    expect(PACK_CHARACTERS.shotgun.rules.some((r) => r.match === 'pistol3rd' && r.hide)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { DEFAULT_MATCH_MODIFIERS, type PublicUserDTO, type WeaponId } from '@rift/shared';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { FirstPersonScene } from './game/FirstPersonScene.js';
 import { netClient, type LobbyRoomSummary, type PartyState } from './game/netClient.js';
 import { api, getAuthToken, setAuthToken } from './lib/api.js';
@@ -23,7 +23,18 @@ function readStoredWeapon(): WeaponId {
   return 'ar';
 }
 
+const LazyPackGallery = import.meta.env.DEV
+  ? lazy(() => import('./game/assets/PackGalleryPreview.js').then((m) => ({ default: m.PackGalleryPreview })))
+  : null;
+
 export function App() {
+  if (import.meta.env.DEV && LazyPackGallery && typeof window !== 'undefined' && window.location.search.includes('pack_gallery=1')) {
+    return (
+      <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-[#05070e] text-white">LOADING GALLERY...</div>}>
+        <LazyPackGallery />
+      </Suspense>
+    );
+  }
   const [user, setUser] = useState<PublicUserDTO | null>(null);
   const [booting, setBooting] = useState(true);
   const [onlineCount, setOnlineCount] = useState(0);
@@ -41,6 +52,7 @@ export function App() {
     maxHp: 100,
     ammo: 30,
     maxAmmo: 30,
+    pistolAmmo: 12,
     nadesLeft: 2,
     weaponId: readStoredWeapon(),
     activeSlot: 0,

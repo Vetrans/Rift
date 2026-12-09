@@ -3,6 +3,7 @@ import {
   FRAG_SPEC,
   KNIFE_SPEC,
   MAPS,
+  PISTOL_SPEC,
   WEAPONS,
   BIN_MSG,
   codeToWeapon,
@@ -216,6 +217,7 @@ export class MatchRoom {
         weaponId: 'ar',
         activeSlot: 0,
         ammo: WEAPONS.ar.magSize,
+        pistolAmmo: PISTOL_SPEC.magSize,
         nadesLeft: FRAG_SPEC.initialCount,
         reloadingUntil: 0
       }
@@ -315,6 +317,7 @@ export class MatchRoom {
       weaponId,
       activeSlot: 0,
       ammo: spec.magSize,
+      pistolAmmo: PISTOL_SPEC.magSize,
       nadesLeft: FRAG_SPEC.initialCount,
       reloadingUntil: 0
     };
@@ -323,7 +326,13 @@ export class MatchRoom {
 
   startReload(userId: string, now = Date.now()): boolean {
     const p = this.players.get(userId);
-    if (!p || !p.state.alive || p.state.activeSlot !== 0) return false;
+    if (!p || !p.state.alive || (p.state.activeSlot !== 0 && p.state.activeSlot !== 3)) return false;
+    if (p.state.activeSlot === 3) {
+      const cur = p.state.pistolAmmo ?? PISTOL_SPEC.magSize;
+      if (cur >= PISTOL_SPEC.magSize || p.state.reloadingUntil > now) return false;
+      p.state.reloadingUntil = now + PISTOL_SPEC.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
+      return true;
+    }
     const spec = WEAPONS[p.state.weaponId];
     if (p.state.ammo >= spec.magSize || p.state.reloadingUntil > now) return false;
     p.state.reloadingUntil = now + spec.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
@@ -464,19 +473,29 @@ export class MatchRoom {
       return events;
     }
 
-    if (attacker.state.activeSlot !== 0) return [];
+    const isPistol = attacker.state.activeSlot === 3;
+    if (attacker.state.activeSlot !== 0 && !isPistol) return [];
     if (attacker.state.reloadingUntil > now) return [];
 
-    const spec = WEAPONS[attacker.state.weaponId];
+    const spec = isPistol ? PISTOL_SPEC : WEAPONS[attacker.state.weaponId];
     const minIntervalMs = (60_000 / spec.rpm) / FIRE_RATE_MULT[this.modifiers.fireRateMult];
     if (now - attacker.lastFireAt < minIntervalMs * 0.85) return [];
-    if (!this.modifiers.infiniteAmmo && attacker.state.ammo <= 0) return [];
+    const currentAmmo = isPistol ? (attacker.state.pistolAmmo ?? PISTOL_SPEC.magSize) : attacker.state.ammo;
+    if (!this.modifiers.infiniteAmmo && currentAmmo <= 0) return [];
 
     attacker.lastFireAt = now;
     if (!this.modifiers.infiniteAmmo) {
-      attacker.state.ammo = Math.max(0, attacker.state.ammo - 1);
-      if (attacker.state.ammo === 0) {
-        attacker.state.reloadingUntil = now + spec.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
+      if (isPistol) {
+        const nextAmmo = Math.max(0, currentAmmo - 1);
+        attacker.state.pistolAmmo = nextAmmo;
+        if (nextAmmo === 0) {
+          attacker.state.reloadingUntil = now + spec.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
+        }
+      } else {
+        attacker.state.ammo = Math.max(0, attacker.state.ammo - 1);
+        if (attacker.state.ammo === 0) {
+          attacker.state.reloadingUntil = now + spec.reloadSec * RELOAD_MULT[this.modifiers.reloadSpeed] * 1000;
+        }
       }
     }
 
@@ -523,7 +542,7 @@ export class MatchRoom {
         if (!victim || !victim.state.alive) continue;
         const raw = spec.baseDamage * (hit.playerHit.isHeadshot ? spec.headshotMult : 1.0);
         const dmg = Math.round(raw * DMG_MULT[this.modifiers.damageMult]);
-        this.applyDamage(attacker, victim, dmg, hit.playerHit.isHeadshot, weaponToCode(spec.id), now, events);
+        this.applyDamage(attacker, victim, dmg, hit.playerHit.isHeadshot, isPistol ? 6 : weaponToCode(attacker.state.weaponId), now, events);
       }
     }
 
@@ -605,7 +624,11 @@ export class MatchRoom {
     // Complete reloads & health regen
     for (const p of this.players.values()) {
       if (p.state.alive && p.state.reloadingUntil > 0 && now >= p.state.reloadingUntil) {
-        p.state.ammo = WEAPONS[p.state.weaponId].magSize;
+        if (p.state.activeSlot === 3) {
+          p.state.pistolAmmo = PISTOL_SPEC.magSize;
+        } else {
+          p.state.ammo = WEAPONS[p.state.weaponId].magSize;
+        }
         p.state.reloadingUntil = 0;
       }
       if (p.state.alive && this.modifiers.healthRegen !== 'none' && p.state.hp < p.state.maxHp) {

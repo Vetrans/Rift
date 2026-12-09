@@ -1,4 +1,4 @@
-import { KNIFE_SPEC, WEAPONS } from '../catalog/weapons.js';
+import { KNIFE_SPEC, PISTOL_SPEC, WEAPONS } from '../catalog/weapons.js';
 import type { AABBCollider, MapDef, MatchModifiers, PlayerInputFrame, PlayerSimState } from '../types.js';
 
 export const PLAYER_RADIUS = 0.35;
@@ -76,8 +76,12 @@ export function stepPlayerPhysics(
 
   const speedMult =
     SPEED_MULT[modifiers.moveSpeed] *
-    (state.activeSlot === 1 ? KNIFE_SPEC.moveSpeedMult : WEAPONS[state.weaponId].moveSpeedMult) *
-    (input.ads && state.activeSlot === 0 ? 0.72 : 1.0);
+    (state.activeSlot === 1
+      ? KNIFE_SPEC.moveSpeedMult
+      : state.activeSlot === 3
+        ? PISTOL_SPEC.moveSpeedMult
+        : WEAPONS[state.weaponId].moveSpeedMult) *
+    (input.ads && (state.activeSlot === 0 || state.activeSlot === 3) ? 0.72 : 1.0);
 
   const gravity = 22.0 * GRAVITY_MULT[modifiers.gravity];
   const jumpVel = 8.4 * JUMP_MULT[modifiers.jumpHeight];

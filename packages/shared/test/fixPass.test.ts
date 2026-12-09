@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MATCH_MODIFIERS,
+  DEFAULT_KEYBINDS,
   MAPS,
+  PISTOL_SPEC,
   decodeInput,
+  decodeKillEvent,
   decodeSnapshot,
+  encodeInput,
+  encodeKillEvent,
   encodeSnapshot,
   selectLogicalSpawn,
   stepGrenade,
@@ -140,5 +145,19 @@ describe('fix-pass shared physics, ramp traversal, grenade ramp bounce, and bina
     ];
     const chosen = selectLogicalSpawn(map, 'tdm', 0, players);
     expect(chosen.id).toBe('vy_a4');
+  });
+
+  it('supports Tactical Pistol specs, Digit2 keybind, weapon code 6, and activeSlot=3 binary encoding', () => {
+    expect(PISTOL_SPEC).toMatchObject({ magSize: 12, rpm: 380, baseDamage: 24, headshotMult: 1.75 });
+    expect(DEFAULT_KEYBINDS.pistol).toBe('Digit2');
+
+    const killEvt = decodeKillEvent(encodeKillEvent({ killerIdHash: 1, victimIdHash: 2, weaponCode: 6, isHeadshot: true }));
+    expect(killEvt.weaponCode).toBe(6);
+
+    const frame = makeInput({ seq: 42, tick: 18, activeSlot: 3, ads: true });
+    const decoded = decodeInput(encodeInput(frame));
+    expect(decoded.activeSlot).toBe(3);
+    expect(decoded.ads).toBe(true);
+    expect(decoded.seq).toBe(42);
   });
 });

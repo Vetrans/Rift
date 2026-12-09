@@ -53,7 +53,7 @@ export function decodeInput(buf: ArrayBuffer | Uint8Array): PlayerInputFrame {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const v = assertMinLength(u8, 20, 'decodeInput');
   const slotRaw = v.getUint8(1) & 0x03;
-  const activeSlot = (slotRaw > 2 ? 0 : slotRaw) as ActiveSlot;
+  const activeSlot = slotRaw as ActiveSlot;
   const bits = v.getUint16(2, true);
   const yaw = v.getFloat32(12, true);
   const pitch = v.getFloat32(16, true);

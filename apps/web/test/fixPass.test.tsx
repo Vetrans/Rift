@@ -133,4 +133,51 @@ describe('RIFT web netClient listeners, non-host controls, and live HUD timer/re
     expect(screen.queryByText(/Spray/i)).toBeNull();
     expect(screen.queryByPlaceholderText('Say something...')).toBeNull();
   });
+
+  it('displays 4-slot hotbar and Tactical Pistol ammo readout when activeSlot === 3', () => {
+    render(
+      <MatchHud
+        room={{
+          id: 'r2',
+          code: 'DEF',
+          mapId: 'factory',
+          mode: 'tdm',
+          isRanked: false,
+          isPublic: false,
+          hostUserId: null,
+          started: true,
+          ended: false,
+          matchRemainingSec: 300,
+          teamScores: [2, 1],
+          modifiers: DEFAULT_MATCH_MODIFIERS,
+          players: []
+        }}
+        hud={{
+          hp: 100,
+          maxHp: 100,
+          ammo: 11,
+          maxAmmo: 12,
+          pistolAmmo: 11,
+          nadesLeft: 2,
+          weaponId: 'ar',
+          activeSlot: 3,
+          alive: true,
+          sliding: false,
+          ads: false
+        }}
+        killfeed={[]}
+        paused={false}
+        onResume={() => {}}
+        onLeave={() => {}}
+        onOpenSettings={() => {}}
+        onSelectClass={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Tactical Pistol')).toBeTruthy();
+    expect(screen.getByText('11 / 12')).toBeTruthy();
+    const hotbar = screen.getByTestId('weapon-hotbar');
+    expect(hotbar.textContent).toContain('[2]Pistol');
+    expect(hotbar.querySelectorAll('[data-active="true"]').length).toBe(1);
+  });
 });

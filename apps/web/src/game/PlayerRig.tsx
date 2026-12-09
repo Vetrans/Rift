@@ -10,6 +10,7 @@ import {
   useAssetManifest,
   type CharacterAnimState
 } from './assets/blenderAssets.js';
+import { PackCharacterModel } from './assets/packAssets.js';
 import { getPbrMaps } from './materials/pbrTextures.js';
 import { WeaponMesh } from './weapons/WeaponModels.js';
 
@@ -94,6 +95,7 @@ export function PlayerRig({
   const legRRef = useRef<THREE.Group>(null);
   const armLRef = useRef<THREE.Group>(null);
   const armRRef = useRef<THREE.Group>(null);
+  const packPoseRef = useRef<THREE.Group>(null);
 
   const smoothState = useRef({
     x: position[0],
@@ -223,11 +225,9 @@ export function PlayerRig({
     s.crouchBlend += ((tCrouching ? 1 : 0) - s.crouchBlend) * blendAlpha;
 
     const horizSpeed = Math.hypot(tvx, tvz);
-    if (characterGlbUrl) {
-      const nextState: CharacterAnimState = tSliding ? 'slide' : tCrouching ? 'crouch' : horizSpeed > 0.35 ? 'walk' : 'idle';
-      if (nextState !== glbAnimState) {
-        setGlbAnimState(nextState);
-      }
+    const nextState: CharacterAnimState = tSliding ? 'slide' : tCrouching ? 'crouch' : horizSpeed > 0.35 ? 'walk' : 'idle';
+    if (nextState !== glbAnimState) {
+      setGlbAnimState(nextState);
     }
     if (horizSpeed > 0.2 && !tSliding) {
       s.stridePhase += dt * (4.5 + horizSpeed * 0.85);
@@ -242,6 +242,10 @@ export function PlayerRig({
     if (bodyRootRef.current) {
       bodyRootRef.current.position.y = -sb * 0.56 - cb * 0.24;
       bodyRootRef.current.position.z = sb * 0.18;
+    }
+    if (packPoseRef.current) {
+      packPoseRef.current.position.y = -sb * 0.38 - cb * 0.22;
+      packPoseRef.current.rotation.x = sb * 0.62 + cb * 0.14;
     }
     if (torsoRef.current) {
       torsoRef.current.rotation.x = sb * 0.54 + cb * 0.22;
@@ -565,10 +569,16 @@ export function PlayerRig({
       )}
       {characterGlbUrl ? (
         <WithBlenderFallback fallback={proceduralBody}>
-          <GlbCharacterMesh url={characterGlbUrl} animState={glbAnimState} />
+          <group ref={packPoseRef}>
+            <GlbCharacterMesh url={characterGlbUrl} animState={glbAnimState} />
+          </group>
         </WithBlenderFallback>
       ) : (
-        proceduralBody
+        <WithBlenderFallback fallback={proceduralBody}>
+          <group ref={packPoseRef}>
+            <PackCharacterModel weaponId={weaponId} isMoving={glbAnimState === 'walk'} />
+          </group>
+        </WithBlenderFallback>
       )}
 
       {username && !idleSpin && (

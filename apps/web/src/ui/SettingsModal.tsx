@@ -26,6 +26,7 @@ const KEYBIND_LABELS: Array<[string, string]> = [
   ['crouch', 'Crouch'],
   ['reload', 'Reload'],
   ['weapon1', 'Primary Gun'],
+  ['pistol', 'Pistol (Slot 2)'],
   ['knife', 'Knife (Slot 3)'],
   ['frag', 'Frag Nade (Slot 4)'],
   ['fragAlt', 'Quick Frag Nade'],

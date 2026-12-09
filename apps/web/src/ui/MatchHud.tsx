@@ -15,6 +15,7 @@ export interface MatchHudState {
   maxHp: number;
   ammo: number;
   maxAmmo: number;
+  pistolAmmo?: number;
   nadesLeft: number;
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
@@ -45,7 +46,14 @@ interface MatchHudProps {
   onSelectClass: (weaponId: WeaponId) => void;
 }
 
-const WEAPON_LABELS = ['AR', 'SMG', 'Sniper', 'Shotgun', 'Knife', 'Frag'];
+const WEAPON_LABELS = ['AR', 'SMG', 'Sniper', 'Shotgun', 'Knife', 'Frag', 'Pistol'];
+
+const OPERATOR_ROLES: Record<WeaponId, string> = {
+  ar: 'Vanguard',
+  smg: 'Ghost',
+  sniper: 'Assassin',
+  shotgun: 'Breacher'
+};
 
 const SLIDE_STREAK_ANGLES = [0, 15, 32, 50, 68, 86, 104, 122, 140, 158, 176, 195, 214, 232, 250, 268, 286, 304, 322, 342];
 
@@ -93,7 +101,7 @@ export function MatchHud({
   const secs = String(remainingSec % 60).padStart(2, '0');
   const ch = settings.crosshair;
   const dynamicGap = ch.spacing + (ch.staticCrosshair ? 0 : hud.crosshairSpreadPx ?? 0);
-  const reloading = (hud.reloadProgress ?? 0) > 0 && hud.activeSlot === 0;
+  const reloading = (hud.reloadProgress ?? 0) > 0 && (hud.activeSlot === 0 || hud.activeSlot === 3);
   const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && !reloading;
   const nearbyNades = hud.nearbyNades ?? [];
   const closestNadeDist = nearbyNades.reduce((min, n) => Math.min(min, n.distance), 99);
@@ -268,7 +276,7 @@ export function MatchHud({
 
       {/* Bottom-Left Keybind Hint & Tactical HP Module */}
       <div className="fixed bottom-4 left-4 space-y-2">
-        <div className="text-[11px] font-medium text-slate-300/80">[1] Primary · [3] Knife · [4/G] Frag · [R] Reload · [Shift] Slide</div>
+        <div className="text-[11px] font-medium text-slate-300/80">[1] Primary · [2] Pistol · [3] Knife · [4/G] Frag · [R] Reload · [Shift] Slide</div>
         <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#070a0f]/75 px-4 py-2.5 backdrop-blur-xl">
           <span className="font-mono text-lg font-black text-emerald-400">+ {hud.hp}</span>
           <div className="h-2.5 w-36 overflow-hidden rounded-sm bg-white/15">
@@ -284,24 +292,62 @@ export function MatchHud({
         </div>
       )}
 
-      {/* Bottom-Right Weapon, Ammo & Live Reload Module */}
-      <div className="fixed bottom-4 right-4 min-w-[168px] rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-3 text-right backdrop-blur-xl">
-        <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-300">
-          {hud.activeSlot === 1 ? 'Combat Knife' : hud.activeSlot === 2 ? 'Frag Grenade' : WEAPONS[hud.weaponId].name}
+      {/* Bottom-Right Weapon, 4-Slot Hotbar & Live Reload Module */}
+      <div className="fixed bottom-4 right-4 flex flex-col items-end gap-2">
+        <div className="flex items-center gap-1.5" data-testid="weapon-hotbar">
+          {[
+            { slot: 0 as ActiveSlot, keyLabel: '1', name: WEAPONS[hud.weaponId].name.split(' ')[0] },
+            { slot: 3 as ActiveSlot, keyLabel: '2', name: 'Pistol' },
+            { slot: 1 as ActiveSlot, keyLabel: '3', name: 'Knife' },
+            { slot: 2 as ActiveSlot, keyLabel: '4', name: `Frag (${hud.nadesLeft})` }
+          ].map((item) => {
+            const active = hud.activeSlot === item.slot;
+            return (
+              <div
+                key={item.slot}
+                data-active={active ? 'true' : 'false'}
+                className={`rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition ${
+                  active
+                    ? 'border-cyan-400/75 bg-cyan-500/20 text-white shadow-[0_0_12px_rgba(34,211,238,0.22)]'
+                    : 'border-white/10 bg-[#070a0f]/70 text-slate-400'
+                }`}
+              >
+                <span className="mr-1 font-mono text-cyan-300">[{item.keyLabel}]</span>
+                <span>{item.name}</span>
+              </div>
+            );
+          })}
         </div>
-        <div className="font-mono text-2xl font-black tabular-nums">
-          {hud.activeSlot === 0 ? `${hud.ammo} / ${hud.maxAmmo}` : hud.activeSlot === 1 ? 'MELEE' : `${hud.nadesLeft} LEFT`}
-        </div>
-        {reloading ? (
-          <div className="mt-1">
-            <div className="mb-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">RELOADING</div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
-              <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, Math.round((hud.reloadProgress ?? 0) * 100))}%` }} />
-            </div>
+        <div className="min-w-[186px] rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-3 text-right backdrop-blur-xl">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-300">
+            {hud.activeSlot === 1
+              ? 'Combat Knife'
+              : hud.activeSlot === 2
+              ? 'Frag Grenade'
+              : hud.activeSlot === 3
+              ? 'Tactical Pistol'
+              : WEAPONS[hud.weaponId].name}
           </div>
-        ) : (
-          <div className="mt-0.5 text-xs font-semibold text-amber-300">Frag Nades: {hud.nadesLeft}</div>
-        )}
+          <div className="font-mono text-2xl font-black tabular-nums">
+            {hud.activeSlot === 0
+              ? `${hud.ammo} / ${hud.maxAmmo}`
+              : hud.activeSlot === 3
+              ? `${hud.pistolAmmo ?? hud.ammo} / ${hud.activeSlot === 3 ? hud.maxAmmo : 12}`
+              : hud.activeSlot === 1
+              ? 'MELEE'
+              : `${hud.nadesLeft} LEFT`}
+          </div>
+          {reloading ? (
+            <div className="mt-1">
+              <div className="mb-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">RELOADING</div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
+                <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, Math.round((hud.reloadProgress ?? 0) * 100))}%` }} />
+              </div>
+            </div>
+          ) : (
+            <div className="mt-0.5 text-xs font-semibold text-amber-300">Frag Nades: {hud.nadesLeft}</div>
+          )}
+        </div>
       </div>
 
       {/* Scoreboard [Tab] */}
@@ -352,7 +398,7 @@ export function MatchHud({
           )}
           <h2 className="mb-1 text-2xl font-black tracking-[0.2em]">DEPLOY LOADOUT</h2>
           <p className="mb-6 text-xs font-semibold uppercase tracking-widest text-cyan-300">
-            Standard Issue: Combat Knife + 2 Frag Nades · [Space] Quick Deploy
+            Standard Issue: Tactical Pistol + Combat Knife + 2 Frag Nades · [Space] Quick Deploy
           </p>
           <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
             {WEAPON_LIST.map((w) => (
@@ -363,6 +409,7 @@ export function MatchHud({
                   w.id === lastWeapon ? 'border-cyan-400/60 bg-cyan-500/10' : 'border-white/10 bg-[#0b0f17]/95'
                 }`}
               >
+                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">{OPERATOR_ROLES[w.id]}</div>
                 <div className="text-base font-black text-white">{w.name}</div>
                 <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-300">
                   <div>RNG: {w.rangeLabel}</div>

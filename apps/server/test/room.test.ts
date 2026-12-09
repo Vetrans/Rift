@@ -5,6 +5,7 @@ import WebSocket from 'ws';
 import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
+  PISTOL_SPEC,
   encodeFire,
   encodeInput,
   decodeSnapshot
@@ -302,5 +303,54 @@ describe('authoritative MatchRoom, lag compensation, spawns, grenades, and WS au
     const snap = decodeSnapshot(room.encodeSnapshotFor('u1', 5050));
     expect(snap.matchRemainingSec).toBe(299);
     expect(Boolean(snap.players[0].flags & 32)).toBe(true);
+  });
+
+  it('equips Tactical Pistol in activeSlot=3, tracks pistolAmmo separately, deals 24 damage, and reloads cleanly', () => {
+    const room = new MatchRoom({
+      id: 'pistol-slot-test',
+      mapId: 'factory',
+      mode: 'tdm',
+      isRanked: false,
+      isPublic: false,
+      modifiers: DEFAULT_MATCH_MODIFIERS
+    });
+    room.started = true;
+    room.addPlayer({ userId: 'u1', username: 'Shooter', team: 0 });
+    room.addPlayer({ userId: 'u2', username: 'Target', team: 1 });
+    room.selectWeaponAndSpawn('u1', 'sniper', 1000);
+    room.selectWeaponAndSpawn('u2', 'ar', 1000);
+
+    const p1 = room.getPlayer('u1')!;
+    const p2 = room.getPlayer('u2')!;
+    p1.pos = { x: 0, y: 0, z: 4 };
+    p2.pos = { x: 0, y: 0, z: -2 };
+
+    expect(p1.pistolAmmo).toBe(PISTOL_SPEC.magSize);
+
+    const switchInput = encodeInput({
+      seq: 1,
+      tick: 1,
+      yaw: 0,
+      pitch: 0,
+      forward: 0,
+      strafe: 0,
+      jump: false,
+      crouch: false,
+      slide: false,
+      ads: false,
+      activeSlot: 3
+    });
+    room.handleBinaryMessage('u1', new Uint8Array(switchInput), 1100);
+    expect(room.getPlayer('u1')!.activeSlot).toBe(3);
+
+    const fireBuf = encodeFire({ seq: 2, clientTime: 1200, aimYaw: 0, aimPitch: 0, isAds: false });
+    room.handleBinaryMessage('u1', new Uint8Array(fireBuf), 1200);
+    expect(room.getPlayer('u1')!.pistolAmmo).toBe(PISTOL_SPEC.magSize - 1);
+    expect(room.getPlayer('u1')!.ammo).toBe(4); // primary sniper mag untouched
+    expect(room.getPlayer('u2')!.hp).toBe(58); // 100 - round(24 * 1.75) eye-level headshot
+
+    expect(room.startReload('u1', 1300)).toBe(true);
+    room.stepTick(0.05, 1300 + PISTOL_SPEC.reloadSec * 1000 + 50);
+    expect(room.getPlayer('u1')!.pistolAmmo).toBe(PISTOL_SPEC.magSize);
   });
 });

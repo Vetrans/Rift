@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { getPbrMaps } from '../materials/pbrTextures.js';
 import { GlbWeaponMesh, WithBlenderFallback, resolveMeleeAsset, resolveWeaponAsset, useAssetManifest } from '../assets/blenderAssets.js';
+import { PACK_WEAPONS, PackWeaponModel } from '../assets/packAssets.js';
 
 export interface WeaponAppearance {
   primaryColor: string;
@@ -223,23 +224,25 @@ export function FirstPersonArms({
     weaponId === 'sniper'
       ? '#14161c'
       : weaponId === 'smg'
-        ? '#d8a686'
+        ? '#26303d'
         : weaponId === 'shotgun'
           ? '#1e222a'
-          : '#384136';
+          : '#2d3730';
   const armSign = leftHanded ? -1 : 1;
   const isTux = weaponId === 'sniper';
-  const isBareForearm = weaponId === 'smg';
+  const isBareForearm = false;
 
   // Dynamic support-hand animation during magazine swap reload
   const reloadDip = reloadProgress > 0 ? Math.sin(Math.min(1, reloadProgress) * Math.PI) : 0;
 
-  if (activeSlot === 1) {
+  if (activeSlot === 1 || activeSlot === 2) {
+    const handTarget: [number, number, number] =
+      activeSlot === 2 ? [0.005 * armSign, -0.025, -0.105] : [0.005 * armSign, -0.022, -0.07];
     return (
       <group>
         <ArmSegment
           from={[0.09 * armSign, -0.24, 0.2]}
-          to={[0.01 * armSign, -0.025, -0.06]}
+          to={[0.01 * armSign, -0.03, activeSlot === 2 ? -0.09 : -0.06]}
           radiusA={0.052}
           radiusB={0.036}
           color={sleeveColor}
@@ -253,7 +256,7 @@ export function FirstPersonArms({
             color="#f8fafc"
           />
         )}
-        <TacticalGlovedHand position={[0.005 * armSign, -0.022, -0.07]} armSign={armSign} kind="grip" fingerless={isBareForearm} />
+        <TacticalGlovedHand position={handTarget} armSign={armSign} kind="grip" fingerless={isBareForearm} />
       </group>
     );
   }
@@ -309,28 +312,31 @@ export function FirstPersonArms({
 interface WeaponMeshProps {
   weaponId: WeaponId;
   activeSlot: ActiveSlot;
-  skinId: string;
+  skinId?: string;
   meleeId?: string;
   wear?: WearTier;
   sightColor?: string;
   muzzleFlash?: boolean;
   reloadProgress?: number;
+  lastShotAt?: number;
 }
 
 export function WeaponMesh({
   weaponId,
   activeSlot,
-  skinId,
+  skinId = 'default_matte',
   meleeId = 'knife',
   wear = 'flawless',
   sightColor = '#ff3333',
   muzzleFlash = false,
-  reloadProgress = 0
+  reloadProgress = 0,
+  lastShotAt = 0
 }: WeaponMeshProps) {
+  const safeSkinId = skinId || 'default_matte';
   const manifest = useAssetManifest();
   const gripMaps = getPbrMaps('carbon', '#161a21', 2, 2);
-  const appearance = buildWeaponAppearance(skinId, wear);
-  const receiverTint = skinId.startsWith('default_') || skinId === 'default_matte' ? '#252b34' : appearance.primaryColor;
+  const appearance = buildWeaponAppearance(safeSkinId, wear);
+  const receiverTint = safeSkinId.startsWith('default_') ? '#252b34' : appearance.primaryColor;
 
   // Magazine & bolt animations during reload (0..1)
   const magDrop =
@@ -474,6 +480,35 @@ export function WeaponMesh({
     );
   }
 
+  if (activeSlot === 3) {
+    const proceduralPistol = (
+      <group>
+        <MuzzleFlash active={muzzleFlash} weaponId="smg" />
+        <mesh position={[0, 0.012, -0.09]} castShadow>
+          <boxGeometry args={[0.028, 0.036, 0.19]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.85} roughness={0.28} />
+        </mesh>
+        <mesh position={[0, -0.04, -0.02]} rotation={[-0.25, 0, 0]} castShadow>
+          <boxGeometry args={[0.024, 0.088, 0.036]} />
+          <meshStandardMaterial color="#111827" roughness={0.75} />
+        </mesh>
+      </group>
+    );
+    return (
+      <WithBlenderFallback fallback={proceduralPistol}>
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId="smg" />
+          <PackWeaponModel
+            weaponId={weaponId}
+            activeSlot={3}
+            isReloading={reloadProgress > 0}
+            lastShotAt={lastShotAt}
+          />
+        </group>
+      </WithBlenderFallback>
+    );
+  }
+
   if (activeSlot === 2) {
     const fragGlb = resolveMeleeAsset(manifest, 'frag');
     const proceduralFrag = (
@@ -500,16 +535,18 @@ export function WeaponMesh({
         </mesh>
       </group>
     );
-    return fragGlb ? (
+    return (
       <WithBlenderFallback fallback={proceduralFrag}>
-        <GlbWeaponMesh url={fragGlb} />
+        {fragGlb ? (
+          <GlbWeaponMesh url={fragGlb} />
+        ) : (
+          <PackWeaponModel weaponId={weaponId} activeSlot={2} />
+        )}
       </WithBlenderFallback>
-    ) : (
-      proceduralFrag
     );
   }
 
-  const weaponAsset = resolveWeaponAsset(manifest, weaponId, skinId);
+  const weaponAsset = resolveWeaponAsset(manifest, weaponId, safeSkinId);
   if (weaponAsset.glbUrl) {
     return (
       <WithBlenderFallback
@@ -535,200 +572,103 @@ export function WeaponMesh({
     );
   }
 
-  const matReceiver = {
-    color: receiverTint,
-    roughness: appearance.roughness,
-    metalness: appearance.metalness
-  };
-  const matDarkPolymer = {
-    color: '#13171d',
-    roughness: 0.76,
-    metalness: 0.16
-  };
-  const matBarrelSteel = { color: '#475569', metalness: 0.9, roughness: 0.22 };
+  const skinTintHex = safeSkinId.startsWith('default_') ? undefined : appearance.primaryColor;
+  const packCfg = PACK_WEAPONS[weaponId];
+  const proceduralWeapon = (() => {
+    const matReceiver = {
+      color: receiverTint,
+      roughness: appearance.roughness,
+      metalness: appearance.metalness
+    };
+    const matDarkPolymer = {
+      color: '#13171d',
+      roughness: 0.76,
+      metalness: 0.16
+    };
+    const matBarrelSteel = { color: '#475569', metalness: 0.9, roughness: 0.22 };
 
-  if (weaponId === 'sniper') {
+    if (weaponId === 'sniper') {
+      return (
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId="sniper" />
+          <mesh geometry={arReceiverGeo} position={[0, 0, -0.03]} scale={[1.05, 1.08, 1.35]} castShadow>
+            <meshStandardMaterial color="#2c353d" metalness={0.72} roughness={0.36} />
+          </mesh>
+          <mesh geometry={arStockGeo} position={[0, 0, -0.02]} scale={[1.1, 1.08, 1.15]} castShadow>
+            <meshStandardMaterial {...matDarkPolymer} />
+          </mesh>
+          <mesh geometry={pistolGripGeo} castShadow>
+            <meshStandardMaterial {...matDarkPolymer} />
+          </mesh>
+          <mesh position={[0, 0.02, -0.5]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.014, 0.02, 0.58, 16]} />
+            <meshStandardMaterial {...matBarrelSteel} />
+          </mesh>
+        </group>
+      );
+    }
+
+    if (weaponId === 'shotgun') {
+      return (
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId="shotgun" />
+          <mesh geometry={arReceiverGeo} scale={[1.08, 1.04, 1.0]} castShadow>
+            <meshStandardMaterial {...matReceiver} />
+          </mesh>
+          <mesh position={[0, 0.018, -0.37]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.017, 0.018, 0.48, 16]} />
+            <meshStandardMaterial {...matBarrelSteel} />
+          </mesh>
+        </group>
+      );
+    }
+
+    if (weaponId === 'smg') {
+      return (
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId="smg" />
+          <mesh geometry={arReceiverGeo} scale={[0.92, 0.96, 0.85]} castShadow>
+            <meshStandardMaterial {...matReceiver} />
+          </mesh>
+          <mesh geometry={curvedMagGeo} position={[0, -magDrop, -0.02]} scale={[0.9, 1.15, 0.85]} castShadow>
+            <meshStandardMaterial {...matBarrelSteel} />
+          </mesh>
+        </group>
+      );
+    }
+
     return (
       <group>
-        <MuzzleFlash active={muzzleFlash} weaponId="sniper" />
-        {/* Beveled Precision Chassis */}
-        <mesh geometry={arReceiverGeo} position={[0, 0, -0.03]} scale={[1.05, 1.08, 1.35]} castShadow>
-          <meshStandardMaterial color="#2c353d" metalness={0.72} roughness={0.36} normalMap={gripMaps?.normalMap} />
-        </mesh>
-        <mesh geometry={arStockGeo} position={[0, 0, -0.02]} scale={[1.1, 1.08, 1.15]} castShadow>
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        <mesh geometry={pistolGripGeo} castShadow>
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        {/* Reciprocating Bolt Assembly */}
-        <mesh position={[0.032, 0.026, -0.01 + boltKick]} rotation={[0, 0, Math.PI / 2.6]}>
-          <cylinderGeometry args={[0.006, 0.006, 0.044, 8]} />
-          <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.18} />
-        </mesh>
-        <mesh position={[0.052, 0.015, -0.01 + boltKick]}>
-          <sphereGeometry args={[0.011, 10, 10]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.92} roughness={0.2} />
-        </mesh>
-        {/* Heavy Fluted Barrel & Precision Muzzle Brake */}
-        <mesh position={[0, 0.02, -0.5]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.014, 0.02, 0.58, 16]} />
-          <meshStandardMaterial {...matBarrelSteel} />
-        </mesh>
-        <mesh position={[0, 0.02, -0.82]}>
-          <boxGeometry args={[0.04, 0.034, 0.072]} />
-          <meshStandardMaterial color="#11161d" metalness={0.88} roughness={0.26} />
-        </mesh>
-        {/* Folded Bipod */}
-        <mesh position={[-0.024, -0.022, -0.36]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.007, 0.007, 0.2, 8]} />
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        <mesh position={[0.024, -0.022, -0.36]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.007, 0.007, 0.2, 8]} />
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        {/* Rail + Long-Range Scope + Emerald Multicoated Objective Lens */}
-        <PicatinnyRail y={0.045} zStart={0.08} zEnd={-0.22} slots={7} />
-        <mesh position={[0, 0.068, -0.02]}><boxGeometry args={[0.03, 0.03, 0.022]} /><meshStandardMaterial {...matDarkPolymer} /></mesh>
-        <mesh position={[0, 0.068, -0.14]}><boxGeometry args={[0.03, 0.03, 0.022]} /><meshStandardMaterial {...matDarkPolymer} /></mesh>
-        <mesh position={[0, 0.094, -0.08]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.022, 0.022, 0.25, 18]} />
-          <meshStandardMaterial color="#141820" metalness={0.86} roughness={0.24} />
-        </mesh>
-        <mesh position={[0, 0.094, -0.22]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.031, 0.023, 0.08, 18]} />
-          <meshStandardMaterial color="#141820" metalness={0.86} roughness={0.24} />
-        </mesh>
-        <mesh position={[0, 0.094, -0.261]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.026, 0.026, 0.004, 18]} />
-          <meshPhysicalMaterial color="#10b981" emissive="#059669" emissiveIntensity={0.4} metalness={0.3} roughness={0.08} clearcoat={1} />
-        </mesh>
-        {/* Removable Sniper Mag */}
-        <mesh position={[0, -0.075 - magDrop, -0.1]}>
-          <boxGeometry args={[0.032, 0.082, 0.092]} />
-          <meshStandardMaterial {...matBarrelSteel} />
-        </mesh>
-      </group>
-    );
-  }
-
-  if (weaponId === 'shotgun') {
-    return (
-      <group>
-        <MuzzleFlash active={muzzleFlash} weaponId="shotgun" />
-        <mesh geometry={arReceiverGeo} scale={[1.15, 1.08, 1.05]} castShadow>
+        <MuzzleFlash active={muzzleFlash} weaponId="ar" />
+        <mesh geometry={arReceiverGeo} castShadow>
           <meshStandardMaterial {...matReceiver} />
         </mesh>
-        <mesh geometry={arStockGeo} scale={[1.12, 1.05, 1.08]} castShadow>
+        <mesh geometry={arHandguardGeo} castShadow>
           <meshStandardMaterial {...matDarkPolymer} />
         </mesh>
-        <mesh position={[0, 0.022, -0.37]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.02, 0.021, 0.42, 16]} />
+        <mesh geometry={curvedMagGeo} position={[0, -magDrop, 0]} castShadow>
           <meshStandardMaterial {...matBarrelSteel} />
         </mesh>
-        <mesh position={[0, -0.014, -0.35]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.016, 0.016, 0.36, 12]} />
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        {/* Ribbed Pump Forend */}
-        <mesh position={[0, -0.018, -0.29 + boltKick * 1.4]} castShadow>
-          <boxGeometry args={[0.056, 0.046, 0.17]} />
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        {/* Side 12ga Shell Carrier */}
-        {[-0.08, -0.045, -0.01, 0.025].map((zOff, idx) => (
-          <group key={idx} position={[-0.039, 0.002 - magDrop * 0.4, zOff]}>
-            <mesh><cylinderGeometry args={[0.0085, 0.0085, 0.042, 8]} /><meshStandardMaterial color="#dc2626" roughness={0.42} /></mesh>
-            <mesh position={[0, -0.022, 0]}><cylinderGeometry args={[0.0088, 0.0088, 0.012, 8]} /><meshStandardMaterial color="#f59e0b" metalness={0.9} roughness={0.18} /></mesh>
-          </group>
-        ))}
-        <PicatinnyRail y={0.044} zStart={0.08} zEnd={-0.14} slots={5} />
-        <mesh position={[0, 0.056, 0.04]}><torusGeometry args={[0.012, 0.003, 8, 16]} /><meshStandardMaterial {...matDarkPolymer} /></mesh>
-        <mesh position={[0, 0.052, -0.55]}><boxGeometry args={[0.008, 0.016, 0.016]} /><meshBasicMaterial color={sightColor} /></mesh>
       </group>
     );
-  }
+  })();
 
-  if (weaponId === 'smg') {
+  if (packCfg) {
     return (
-      <group>
-        <MuzzleFlash active={muzzleFlash} weaponId="smg" />
-        <mesh geometry={arReceiverGeo} scale={[0.92, 0.96, 0.85]} castShadow>
-          <meshStandardMaterial {...matReceiver} />
-        </mesh>
-        <mesh geometry={arHandguardGeo} position={[0, 0, 0.05]} scale={[0.92, 0.92, 0.72]} castShadow>
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        <mesh geometry={pistolGripGeo} castShadow>
-          <meshStandardMaterial {...matDarkPolymer} />
-        </mesh>
-        {/* Suppressor Barrel */}
-        <mesh position={[0, 0.014, -0.34]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.021, 0.021, 0.2, 16]} />
-          <meshStandardMaterial color="#141820" metalness={0.86} roughness={0.28} />
-        </mesh>
-        {/* Animated Stick Mag */}
-        <mesh geometry={curvedMagGeo} position={[0, -magDrop, -0.02]} scale={[0.9, 1.15, 0.85]} castShadow>
-          <meshStandardMaterial {...matBarrelSteel} />
-        </mesh>
-        {/* Reciprocating Charging Handle */}
-        <mesh position={[-0.028, 0.022, -0.18 + boltKick]}>
-          <boxGeometry args={[0.022, 0.01, 0.024]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
-        </mesh>
-        <PicatinnyRail y={0.042} zStart={0.08} zEnd={-0.22} slots={7} />
-        <OpenReflexSight y={0.064} z={-0.06} frameColor="#1f2937" sightColor={sightColor} />
-      </group>
+      <WithBlenderFallback fallback={proceduralWeapon}>
+        <group>
+          <MuzzleFlash active={muzzleFlash} weaponId={weaponId} />
+          <PackWeaponModel
+            weaponId={weaponId}
+            activeSlot={0}
+            skinColorTint={skinTintHex}
+            isReloading={reloadProgress > 0}
+            lastShotAt={lastShotAt}
+          />
+        </group>
+      </WithBlenderFallback>
     );
   }
 
-  // Default: Chamfered Modular Assault Rifle
-  return (
-    <group>
-      <MuzzleFlash active={muzzleFlash} weaponId="ar" />
-      <mesh geometry={arReceiverGeo} castShadow>
-        <meshStandardMaterial {...matReceiver} />
-      </mesh>
-      <mesh geometry={arHandguardGeo} castShadow>
-        <meshStandardMaterial {...matDarkPolymer} />
-      </mesh>
-      <mesh geometry={arStockGeo} castShadow>
-        <meshStandardMaterial {...matDarkPolymer} />
-      </mesh>
-      <mesh geometry={pistolGripGeo} castShadow>
-        <meshStandardMaterial {...matDarkPolymer} />
-      </mesh>
-      {/* Curved Banana Mag (drops cleanly on reload!) */}
-      <mesh geometry={curvedMagGeo} position={[0, -magDrop, 0]} castShadow>
-        <meshStandardMaterial {...matBarrelSteel} />
-      </mesh>
-      {/* Charging Handle */}
-      <mesh position={[0, 0.026, 0.145 + boltKick]}>
-        <boxGeometry args={[0.038, 0.012, 0.022]} />
-        <meshStandardMaterial color="#64748b" metalness={0.9} roughness={0.22} />
-      </mesh>
-      {/* Angled Vertical Foregrip */}
-      <mesh position={[0, -0.056, -0.25]} rotation={[0.1, 0, 0]}>
-        <cylinderGeometry args={[0.014, 0.016, 0.084, 12]} />
-        <meshStandardMaterial {...matDarkPolymer} />
-      </mesh>
-      {/* Fluted Barrel & Compensator */}
-      <mesh position={[0, 0.016, -0.47]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.013, 0.016, 0.24, 14]} />
-        <meshStandardMaterial {...matBarrelSteel} />
-      </mesh>
-      <mesh position={[0, 0.016, -0.6]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.018, 0.015, 0.055, 8]} />
-        <meshStandardMaterial color="#11161d" metalness={0.9} roughness={0.24} />
-      </mesh>
-      {/* Full Top Rail + Clear Open Reflex Sight */}
-      <PicatinnyRail y={0.044} zStart={0.11} zEnd={-0.36} slots={10} />
-      <OpenReflexSight y={0.066} z={-0.06} frameColor="#1f2937" sightColor={sightColor} />
-      <mesh position={[0, 0.048, -0.37]}>
-        <boxGeometry args={[0.008, 0.018, 0.014]} />
-        <meshStandardMaterial color="#11161d" metalness={0.88} roughness={0.25} />
-      </mesh>
-    </group>
-  );
+  return proceduralWeapon;
 }

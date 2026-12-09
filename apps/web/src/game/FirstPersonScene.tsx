@@ -1,6 +1,7 @@
 import {
   DEFAULT_MATCH_MODIFIERS,
   MAPS,
+  PISTOL_SPEC,
   WEAPONS,
   getPlayerEyeHeight,
   stepPlayerPhysics,
@@ -23,6 +24,7 @@ import { PredictionBuffer, netClient, type LobbyRoomSummary } from './netClient.
 import { PlayerRig, type RemoteInterpTarget } from './PlayerRig.js';
 import { FirstPersonArms, MuzzleFlash, WeaponMesh } from './weapons/WeaponModels.js';
 import { GlbWeaponMesh, WithBlenderFallback, resolveMeleeAsset, useAssetManifest } from './assets/blenderAssets.js';
+import { PACK_WEAPONS, PackWorldGrenadeModel } from './assets/packAssets.js';
 
 interface TracerLine {
   id: number;
@@ -237,7 +239,9 @@ function SculptedFragGrenade({
           <GlbWeaponMesh url={fragGlb} />
         </WithBlenderFallback>
       ) : (
-        proceduralBody
+        <WithBlenderFallback fallback={proceduralBody}>
+          <PackWorldGrenadeModel />
+        </WithBlenderFallback>
       )}
       <mesh position={[0, 0.21, 0]}>
         <sphereGeometry args={[0.055, 10, 10]} />
@@ -493,9 +497,11 @@ function MatchWorld({
     weaponId: 'ar',
     activeSlot: 0,
     ammo: 30,
+    pistolAmmo: PISTOL_SPEC.magSize,
     nadesLeft: 2,
     reloadingUntil: 0
   });
+  const pistolReloadUntilRef = useRef(0);
   const viewmodelRef = useRef<THREE.Group>(null);
   const lastHudSyncRef = useRef(0);
   const reloadStartRef = useRef(0);
@@ -516,26 +522,31 @@ function MatchWorld({
   const matchRemainingSecRef = useRef(room.matchRemainingSec);
   const teamScoresRef = useRef<[number, number]>(room.teamScores);
 
-  const startReloadAnim = (weaponId: WeaponId) => {
-    const spec = WEAPONS[weaponId];
+  const startReloadAnim = (weaponId: WeaponId, isPistol = false) => {
+    const reloadSec = isPistol ? PISTOL_SPEC.reloadSec : WEAPONS[weaponId].reloadSec;
     const mult =
       room.modifiers.reloadSpeed === 'instant' ? 0.05 : room.modifiers.reloadSpeed === 'fast' ? 0.6 : 1.0;
     reloadStartRef.current = performance.now();
-    reloadDurationRef.current = Math.max(120, spec.reloadSec * mult * 1000);
+    reloadDurationRef.current = Math.max(120, reloadSec * mult * 1000);
+    if (isPistol) {
+      pistolReloadUntilRef.current = reloadStartRef.current + reloadDurationRef.current;
+    }
     adsRef.current = false;
     soundEngine.playReload();
   };
 
   const tryShootGun = () => {
     const p = localStateRef.current;
-    if (!p.alive || activeSlotRef.current !== 0) return;
-    const spec = WEAPONS[p.weaponId];
+    const isPistol = activeSlotRef.current === 3;
+    if (!p.alive || (activeSlotRef.current !== 0 && !isPistol)) return;
+    const spec = isPistol ? PISTOL_SPEC : WEAPONS[p.weaponId];
     const fireRateMult = room.modifiers.fireRateMult === 'very_fast' ? 1.8 : room.modifiers.fireRateMult === 'fast' ? 1.35 : 1.0;
     const intervalMs = 60_000 / (spec.rpm * fireRateMult);
     const now = performance.now();
     if (reloadDurationRef.current > 0 && now < reloadStartRef.current + reloadDurationRef.current) return;
     if (now - lastShotAtRef.current < intervalMs) return;
-    if (!room.modifiers.infiniteAmmo && p.ammo <= 0) return;
+    const curAmmo = isPistol ? (p.pistolAmmo ?? PISTOL_SPEC.magSize) : p.ammo;
+    if (!room.modifiers.infiniteAmmo && curAmmo <= 0) return;
     lastShotAtRef.current = now;
     muzzleFlashUntilRef.current = now + 55;
 
@@ -567,13 +578,17 @@ function MatchWorld({
     }
 
     netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
-    soundEngine.playShot(spec.id);
+    soundEngine.playShot(isPistol ? 'smg' : (spec.id as WeaponId));
     recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
     pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
     if (!room.modifiers.infiniteAmmo) {
-      p.ammo = Math.max(0, p.ammo - 1);
-      if (p.ammo === 0) {
-        startReloadAnim(spec.id);
+      if (isPistol) {
+        const nxt = Math.max(0, curAmmo - 1);
+        p.pistolAmmo = nxt;
+        if (nxt === 0) startReloadAnim(p.weaponId, true);
+      } else {
+        p.ammo = Math.max(0, p.ammo - 1);
+        if (p.ammo === 0) startReloadAnim(p.weaponId, false);
       }
     }
   };
@@ -654,15 +669,27 @@ function MatchWorld({
       keysRef.current.add(e.code);
       if (paused) return;
       const kb = settings.keybinds;
-      if (e.code === kb.weapon1) activeSlotRef.current = 0;
-      else if (e.code === kb.knife) activeSlotRef.current = 1;
-      else if (e.code === kb.frag || e.code === kb.fragAlt) {
+      if (e.code === kb.weapon1) {
+        activeSlotRef.current = 0;
+        adsRef.current = false;
+      } else if (e.code === (kb.pistol ?? 'Digit2')) {
+        activeSlotRef.current = 3;
+        adsRef.current = false;
+      } else if (e.code === kb.knife) {
+        activeSlotRef.current = 1;
+        adsRef.current = false;
+      } else if (e.code === kb.frag || e.code === kb.fragAlt) {
         if (activeSlotRef.current !== 2) activeSlotRef.current = 2;
         else if (localStateRef.current.nadesLeft > 0) netClient.sendJson({ type: 'throw_nade' });
       } else if (e.code === kb.reload && localStateRef.current.alive) {
         const p = localStateRef.current;
-        if (p.ammo < WEAPONS[p.weaponId].magSize && reloadDurationRef.current === 0) {
-          startReloadAnim(p.weaponId);
+        if (activeSlotRef.current === 3) {
+          if ((p.pistolAmmo ?? PISTOL_SPEC.magSize) < PISTOL_SPEC.magSize && reloadDurationRef.current === 0) {
+            startReloadAnim(p.weaponId, true);
+            netClient.sendJson({ type: 'reload' });
+          }
+        } else if (activeSlotRef.current === 0 && p.ammo < WEAPONS[p.weaponId].magSize && reloadDurationRef.current === 0) {
+          startReloadAnim(p.weaponId, false);
           netClient.sendJson({ type: 'reload' });
         }
       }
@@ -697,6 +724,8 @@ function MatchWorld({
     const unsubs = [
       netClient.on('spawned', () => {
         activeSlotRef.current = 0;
+        localStateRef.current.pistolAmmo = PISTOL_SPEC.magSize;
+        pistolReloadUntilRef.current = 0;
         adsRef.current = false;
         recoilRef.current = 0;
         reloadStartRef.current = 0;
@@ -982,11 +1011,17 @@ function MatchWorld({
 
       const activeNades = Array.from(nadeTargetsRef.current.entries()).map(([id, pos]) => ({ id, pos }));
       const nearbyNades = computeNearbyNadeIndicators(p.pos, yawRef.current, activeNades);
+      if (pistolReloadUntilRef.current > 0 && nowPerf >= pistolReloadUntilRef.current) {
+        localStateRef.current.pistolAmmo = PISTOL_SPEC.magSize;
+        pistolReloadUntilRef.current = 0;
+      }
+
       onHudUpdate({
         hp: p.hp,
         maxHp: p.maxHp,
-        ammo: p.ammo,
-        maxAmmo: WEAPONS[p.weaponId].magSize,
+        ammo: activeSlotRef.current === 3 ? (p.pistolAmmo ?? PISTOL_SPEC.magSize) : p.ammo,
+        maxAmmo: activeSlotRef.current === 3 ? PISTOL_SPEC.magSize : WEAPONS[p.weaponId].magSize,
+        pistolAmmo: p.pistolAmmo ?? PISTOL_SPEC.magSize,
         nadesLeft: p.nadesLeft,
         weaponId: p.weaponId,
         activeSlot: activeSlotRef.current,
@@ -1020,7 +1055,7 @@ function MatchWorld({
     <>
       <MapRenderer mapId={room.mapId} />
 
-      {/* First-person weapon viewmodel + matching character sleeves */}
+      {/* First-person weapon viewmodel + non-redundant procedural arms for weapons without embedded arms */}
       {localStateRef.current.alive && !hideViewmodelForSniperScope && (
         <group ref={viewmodelRef}>
           <WeaponMesh
@@ -1029,16 +1064,21 @@ function MatchWorld({
             skinId={myEquippedSkins[localStateRef.current.weaponId]}
             sightColor={settings.video.sightColor}
             reloadProgress={hudReloadStep}
+            lastShotAt={lastShotAtRef.current}
           />
           <group ref={muzzleGroupRef} visible={false}>
             <MuzzleFlash active weaponId={localStateRef.current.weaponId} />
           </group>
-          <FirstPersonArms
-            activeSlot={activeSlotRef.current}
-            weaponId={localStateRef.current.weaponId}
-            leftHanded={settings.general.leftHanded}
-            reloadProgress={hudReloadStep}
-          />
+          {(activeSlotRef.current === 1 ||
+            activeSlotRef.current === 2 ||
+            (activeSlotRef.current === 0 && !PACK_WEAPONS[localStateRef.current.weaponId]?.includesFpsArms)) && (
+            <FirstPersonArms
+              activeSlot={activeSlotRef.current}
+              weaponId={localStateRef.current.weaponId}
+              leftHanded={settings.general.leftHanded}
+              reloadProgress={hudReloadStep}
+            />
+          )}
         </group>
       )}
 
