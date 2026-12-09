@@ -1,12 +1,12 @@
-import { WEAPON_LIST, WEAPONS, type ActiveSlot, type WeaponId } from '@rift/shared';
+import { WEAPONS, type WeaponId } from '@rift/shared';
+import { Bomb, Crosshair, Heart, LogOut, Play, Settings, Skull } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type LobbyRoomSummary } from '../game/netClient.js';
+import type { LobbyRoomSummary } from '../game/netClient.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
 
 export interface NearbyNadeIndicator {
   id: number;
   distance: number;
-  /** Radians clockwise from top of screen (0 = in front, PI/2 = right, -PI/2 = left, PI = behind) */
   angleRad: number;
 }
 
@@ -18,44 +18,38 @@ export interface MatchHudState {
   pistolAmmo?: number;
   nadesLeft: number;
   weaponId: WeaponId;
-  activeSlot: ActiveSlot;
+  activeSlot: number;
   alive: boolean;
   sliding: boolean;
   ads: boolean;
+  fps?: number;
+  pointerLocked?: boolean;
   matchRemainingSec?: number;
   teamScores?: [number, number];
   reloadProgress?: number;
-  nearbyNades?: NearbyNadeIndicator[];
-  fps?: number;
-  pointerLocked?: boolean;
   crosshairSpreadPx?: number;
   lastHit?: { headshot: boolean; at: number };
   recentlyDamaged?: boolean;
+  nearbyNades?: NearbyNadeIndicator[];
   eliminatedBy?: { killer: string; headshot: boolean; weaponCode: number };
 }
 
-interface MatchHudProps {
-  room: LobbyRoomSummary;
-  hud: MatchHudState;
-  lastWeapon?: WeaponId;
-  killfeed: Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>;
-  paused: boolean;
-  onResume: () => void;
-  onLeave: () => void;
-  onOpenSettings: () => void;
-  onSelectClass: (weaponId: WeaponId) => void;
-}
+const CLASSES: Array<{ id: WeaponId; name: string; role: string }> = [
+  { id: 'ar', name: 'Assault Rifle', role: 'Auto · Mid Range' },
+  { id: 'smg', name: 'SMG', role: 'Rapid · Rush' },
+  { id: 'sniper', name: 'Sniper Rifle', role: 'Precision · 1-Shot' },
+  { id: 'shotgun', name: 'Shotgun', role: 'Pellets · CQC' }
+];
 
-const WEAPON_LABELS = ['AR', 'SMG', 'Sniper', 'Shotgun', 'Knife', 'Frag', 'Pistol'];
-
-const OPERATOR_ROLES: Record<WeaponId, string> = {
-  ar: 'Vanguard',
-  smg: 'Ghost',
-  sniper: 'Assassin',
-  shotgun: 'Breacher'
+const WEAPON_CODE_NAMES: Record<number, string> = {
+  0: 'AR',
+  1: 'SMG',
+  2: 'AWP',
+  3: 'SG',
+  4: 'KNIFE',
+  5: 'FRAG',
+  6: 'PISTOL'
 };
-
-const SLIDE_STREAK_ANGLES = [0, 15, 32, 50, 68, 86, 104, 122, 140, 158, 176, 195, 214, 232, 250, 268, 286, 304, 322, 342];
 
 export function MatchHud({
   room,
@@ -63,20 +57,29 @@ export function MatchHud({
   lastWeapon = 'ar',
   killfeed,
   paused,
+  initialShowScoreboard = false,
   onResume,
   onLeave,
   onOpenSettings,
   onSelectClass
-}: MatchHudProps) {
+}: {
+  room: LobbyRoomSummary;
+  hud: MatchHudState;
+  lastWeapon?: WeaponId;
+  killfeed: Array<{ id: number; killer: string; victim: string; weaponCode: number; isHeadshot: boolean }>;
+  paused: boolean;
+  initialShowScoreboard?: boolean;
+  onResume: () => void;
+  onLeave: () => void;
+  onOpenSettings: () => void;
+  onSelectClass: (w: WeaponId) => void;
+}) {
+  const [showScoreboard, setShowScoreboard] = useState(initialShowScoreboard);
   const settings = useSettingsStore((s) => s.settings);
-  const [showScoreboard, setShowScoreboard] = useState(false);
 
   useEffect(() => {
-    const kb = settings.keybinds;
     const onDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName;
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-      if (e.code === kb.scoreboard) {
+      if (e.code === settings.keybinds.scoreboard) {
         e.preventDefault();
         setShowScoreboard(true);
       } else if (e.code === 'Space' && !hud.alive && !paused) {
@@ -85,7 +88,7 @@ export function MatchHud({
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code === kb.scoreboard) setShowScoreboard(false);
+      if (e.code === settings.keybinds.scoreboard) setShowScoreboard(false);
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -93,349 +96,386 @@ export function MatchHud({
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
     };
-  }, [settings.keybinds, hud.alive, paused, lastWeapon, onSelectClass]);
+  }, [hud.alive, lastWeapon, onSelectClass, paused, settings.keybinds.scoreboard]);
 
-  const remainingSec = Math.max(0, Math.floor(hud.matchRemainingSec ?? room.matchRemainingSec));
-  const scores = hud.teamScores ?? room.teamScores;
-  const mins = Math.floor(remainingSec / 60);
-  const secs = String(remainingSec % 60).padStart(2, '0');
   const ch = settings.crosshair;
-  const dynamicGap = ch.spacing + (ch.staticCrosshair ? 0 : hud.crosshairSpreadPx ?? 0);
-  const reloading = (hud.reloadProgress ?? 0) > 0 && (hud.activeSlot === 0 || hud.activeSlot === 3);
-  const sniperScoped = hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && !reloading;
-  const nearbyNades = hud.nearbyNades ?? [];
-  const closestNadeDist = nearbyNades.reduce((min, n) => Math.min(min, n.distance), 99);
+  const spec = WEAPONS[hud.weaponId];
+  const spread = hud.crosshairSpreadPx ?? (hud.sliding ? 12 : hud.ads ? 0 : 4);
+  const gap = ch.spacing + spread;
+  const chAlpha = ch.alpha / 255;
+
+  const remaining = Math.max(0, Math.floor(hud.matchRemainingSec ?? room.matchRemainingSec ?? 0));
+  const mins = Math.floor(remaining / 60);
+  const secs = remaining % 60;
+  const timerText = `${mins}:${String(secs).padStart(2, '0')}`;
+  const reloadPct = Math.max(0, Math.min(1, hud.reloadProgress ?? 0));
+  const scores = hud.teamScores ?? room.teamScores;
+
+  const hpPct = Math.max(0, Math.min(100, Math.round((hud.hp / Math.max(1, hud.maxHp)) * 100)));
+  const lowHp = hud.alive && hpPct <= 30;
+  const hitActive = Boolean(hud.lastHit && performance.now() - hud.lastHit.at < 220);
+
+  const activeWeaponName =
+    hud.activeSlot === 1
+      ? 'Combat Knife'
+      : hud.activeSlot === 2
+        ? 'Frag Grenade'
+        : hud.activeSlot === 3
+          ? 'Tactical Pistol'
+          : spec.name;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 select-none text-white">
-      {/* Top-Left Live FPS Telemetry when enabled */}
-      {settings.general.showFpsPing && (
-        <div
-          data-testid="fps-counter"
-          className="fixed left-4 top-3 rounded border border-white/10 bg-[#060914]/75 px-3 py-1 font-mono text-[11px] font-bold text-cyan-300 backdrop-blur-md"
-        >
-          {hud.fps ?? 60} FPS
-        </div>
-      )}
-
-      {/* Smooth Radial Slide Speed Streaks along Screen Edges */}
+    <div className="pointer-events-none fixed inset-0 z-20 select-none text-[var(--rift-text)]">
+      {/* Crisp Perimeter Slide Speed Lines — never obscures center */}
       {hud.alive && hud.sliding && !paused && (
-        <div
+        <svg
           data-testid="slide-speed-lines"
-          className="fixed inset-0 overflow-hidden"
-          style={{
-            background: 'radial-gradient(circle, transparent 52%, rgba(255,255,255,0.12) 100%)'
-          }}
+          viewBox="0 0 1000 562"
+          preserveAspectRatio="none"
+          className="fixed inset-0 h-full w-full opacity-55"
         >
-          {SLIDE_STREAK_ANGLES.map((deg) => (
-            <div
-              key={deg}
-              className="absolute left-1/2 top-1/2 h-[2px] w-[58vw] origin-left"
-              style={{
-                transform: `rotate(${deg}deg) translateX(26vw)`,
-                background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.34) 55%, rgba(255,255,255,0.06) 100%)'
-              }}
-            />
+          {[
+            [18, 36, 125, 110],
+            [18, 180, 110, 215],
+            [18, 382, 110, 347],
+            [18, 526, 125, 452],
+            [982, 36, 875, 110],
+            [982, 180, 890, 215],
+            [982, 382, 890, 347],
+            [982, 526, 875, 452]
+          ].map(([x1, y1, x2, y2], idx) => (
+            <line key={idx} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f1f4f8" strokeWidth="1.5" strokeOpacity="0.6" />
           ))}
-        </div>
+        </svg>
       )}
 
-      {/* Damage Flash Vignette */}
-      {hud.alive && hud.recentlyDamaged && (
+      {/* Subtle Low-HP / Damage Edge Vignette */}
+      {hud.alive && (hud.recentlyDamaged || lowHp) && (
         <div
           data-testid="damage-vignette"
-          className="fixed inset-0"
-          style={{ background: 'radial-gradient(circle, transparent 42%, rgba(220,38,38,0.42) 100%)' }}
+          className="fixed inset-0 transition-opacity duration-150"
+          style={{
+            boxShadow: hud.recentlyDamaged
+              ? 'inset 0 0 72px rgba(239, 68, 68, 0.38)'
+              : 'inset 0 0 56px rgba(239, 68, 68, 0.22)'
+          }}
         />
       )}
 
-      {/* Incoming Frag Grenade Red Danger Vignette & Directional Warning Indicators */}
-      {hud.alive && nearbyNades.length > 0 && (
+      {/* Frag Grenade Proximity Warning Border + Directional Tag */}
+      {hud.alive && (hud.nearbyNades?.length ?? 0) > 0 && (
         <>
           <div
             data-testid="nade-danger-vignette"
-            className="fixed inset-0 transition-opacity duration-150"
-            style={{
-              background: `radial-gradient(circle, transparent 48%, rgba(239,68,68,${Math.max(
-                0.18,
-                Math.min(0.55, (14 - closestNadeDist) * 0.045)
-              )}) 100%)`
-            }}
+            className="fixed inset-0"
+            style={{ boxShadow: 'inset 0 0 52px rgba(239, 68, 68, 0.3)' }}
           />
-          <div className="fixed inset-0 flex items-center justify-center">
-            {nearbyNades.map((n) => (
+          {hud.nearbyNades!.map((nade) => {
+            const radiusPx = 116;
+            const dx = Math.sin(nade.angleRad) * radiusPx;
+            const dy = -Math.cos(nade.angleRad) * radiusPx;
+            return (
               <div
-                key={n.id}
+                key={nade.id}
                 data-testid="nade-warning-indicator"
-                className="absolute"
-                style={{ transform: `rotate(${n.angleRad}rad) translateY(-108px)` }}
+                className="fixed left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                style={{ transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))` }}
               >
-                <div className="flex flex-col items-center gap-0.5" style={{ transform: `rotate(${-n.angleRad}rad)` }}>
-                  <div className="flex h-8 w-8 animate-pulse items-center justify-center rounded-full border-2 border-rose-400 bg-rose-600/85 shadow-lg shadow-rose-600/60">
-                    <span className="text-[11px] font-black text-white">!</span>
-                  </div>
-                  <span className="rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-black text-rose-300">
-                    FRAG {n.distance.toFixed(0)}m
-                  </span>
+                <div className="rift-mono flex items-center gap-1 border border-[var(--rift-danger)] bg-[#240d10] px-2 py-0.5 text-[10px] font-bold text-[#fecaca]">
+                  <Bomb className="h-3 w-3 text-[var(--rift-danger)]" />
+                  <span>FRAG {Math.round(nade.distance)}m</span>
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </>
       )}
 
-      {/* Sniper Scope Overlay */}
-      {sniperScoped && (
-        <div
-          className="fixed inset-0 z-10 flex items-center justify-center"
-          style={{ background: 'radial-gradient(circle, transparent 28%, rgba(0,0,0,0.96) 38%)' }}
-        >
-          <div className="h-[1px] w-screen bg-black/80" />
-          <div className="absolute h-screen w-[1px] bg-black/80" />
-          <div className="absolute h-2 w-2 rounded-full bg-rose-500" />
+      {/* Sniper Optics Reticle when Scoped */}
+      {hud.alive && hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0 && (
+        <div className="fixed inset-0 flex items-center justify-center bg-[radial-gradient(circle,transparent_25%,rgba(4,6,10,0.96)_48%)]">
+          <div className="relative h-64 w-64 rounded-full border border-white/30">
+            <div className="absolute inset-x-0 top-1/2 h-[1px] bg-white/55" />
+            <div className="absolute inset-y-0 left-1/2 w-[1px] bg-white/55" />
+            <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 bg-[var(--rift-danger)]" />
+          </div>
         </div>
       )}
 
-      {/* Dynamic Crosshair + Diagonal Hitmarker */}
-      {hud.alive && !paused && !sniperScoped && (
-        <div className="fixed inset-0 flex items-center justify-center">
-          <div className="relative">
+      {/* Configurable Crosshair + Crisp Hitmarker */}
+      {hud.alive && !paused && !(hud.ads && hud.weaponId === 'sniper' && hud.activeSlot === 0) && (
+        <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          <div className="relative" style={{ opacity: chAlpha }}>
+            <div style={{ position: 'absolute', left: -gap - ch.length, top: -ch.thickness / 2, width: ch.length, height: ch.thickness, background: ch.color, border: ch.outlineThickness ? `${ch.outlineThickness}px solid #000` : undefined }} />
+            <div style={{ position: 'absolute', left: gap, top: -ch.thickness / 2, width: ch.length, height: ch.thickness, background: ch.color, border: ch.outlineThickness ? `${ch.outlineThickness}px solid #000` : undefined }} />
+            <div style={{ position: 'absolute', top: -gap - ch.length, left: -ch.thickness / 2, width: ch.thickness, height: ch.length, background: ch.color, border: ch.outlineThickness ? `${ch.outlineThickness}px solid #000` : undefined }} />
+            <div style={{ position: 'absolute', top: gap, left: -ch.thickness / 2, width: ch.thickness, height: ch.length, background: ch.color, border: ch.outlineThickness ? `${ch.outlineThickness}px solid #000` : undefined }} />
             {ch.centerDot && (
-              <div
-                style={{
-                  width: ch.thickness,
-                  height: ch.thickness,
-                  backgroundColor: ch.color,
-                  opacity: ch.alpha / 255
-                }}
-              />
-            )}
-            {[
-              { left: -(dynamicGap + ch.length), top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
-              { left: dynamicGap, top: -ch.thickness / 2, width: ch.length, height: ch.thickness },
-              { left: -ch.thickness / 2, top: -(dynamicGap + ch.length), width: ch.thickness, height: ch.length },
-              { left: -ch.thickness / 2, top: dynamicGap, width: ch.thickness, height: ch.length }
-            ].map((bar, idx) => (
-              <div
-                key={idx}
-                className="absolute"
-                style={{
-                  ...bar,
-                  backgroundColor: ch.color,
-                  opacity: ch.alpha / 255,
-                  boxShadow: ch.outlineThickness > 0 ? `0 0 0 ${ch.outlineThickness}px rgba(0,0,0,${ch.outlineAlpha / 255})` : undefined
-                }}
-              />
-            ))}
-
-            {hud.lastHit && (
-              <div data-testid="hitmarker" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-                {[45, 135, 225, 315].map((deg) => (
-                  <div
-                    key={deg}
-                    className={`absolute left-1/2 top-1/2 h-[2px] origin-left ${hud.lastHit?.headshot ? 'w-3.5 bg-rose-400' : 'w-2.5 bg-white'}`}
-                    style={{ transform: `rotate(${deg}deg) translateX(6px)` }}
-                  />
-                ))}
-              </div>
+              <div style={{ position: 'absolute', left: -Math.max(1.5, ch.thickness / 2), top: -Math.max(1.5, ch.thickness / 2), width: Math.max(3, ch.thickness), height: Math.max(3, ch.thickness), background: ch.color }} />
             )}
           </div>
+
+          {hitActive && (
+            <svg data-testid="hitmarker" viewBox="-12 -12 24 24" className="fixed left-1/2 top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2">
+              {[
+                [-9, -9, -4, -4],
+                [9, -9, 4, -4],
+                [-9, 9, -4, 4],
+                [9, 9, 4, 4]
+              ].map(([x1, y1, x2, y2], idx) => (
+                <line
+                  key={idx}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={hud.lastHit?.headshot ? '#ef4444' : '#f1f4f8'}
+                  strokeWidth="2"
+                />
+              ))}
+            </svg>
+          )}
         </div>
       )}
 
-      {/* Click to Lock Aim Hint */}
-      {hud.alive && !paused && hud.pointerLocked === false && (
-        <div className="fixed left-1/2 top-20 -translate-x-1/2 rounded-full border border-cyan-400/30 bg-[#060914]/80 px-4 py-1 text-[11px] font-bold tracking-wider text-cyan-200 backdrop-blur-md">
-          Click anywhere to lock aim · [Esc] Pause
+      {/* Top-Left Compact FPS / Room Telemetry */}
+      {settings.general.showFpsPing && (
+        <div
+          data-testid="fps-counter"
+          className="rift-mono fixed left-4 top-3 border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-2.5 py-1 text-[10px] font-semibold tracking-wider text-[var(--rift-text-muted)]"
+        >
+          {hud.fps ?? 60} FPS // {room.mapId.toUpperCase()}
         </div>
       )}
 
-      {/* Top-Center Live Match Timer & Scoreboard Pill */}
-      <div className="fixed left-1/2 top-3 flex -translate-x-1/2 items-center gap-5 rounded-lg border border-white/10 bg-[#060914]/80 px-5 py-2 backdrop-blur-xl">
-        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-cyan-400">{scores[0]}</span>}
-        <div className="text-center">
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400">{room.mode}</div>
-          <div data-testid="match-timer" className="font-mono text-lg font-black tabular-nums text-white">
-            {mins}:{secs}
+      {/* Compact Top Round Timer + Team Scores */}
+      <div className="fixed left-1/2 top-3 -translate-x-1/2 flex flex-col items-center gap-1.5">
+        <div className="rift-chamfer-sm flex items-center gap-4 border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-4 py-1.5 text-xs font-bold">
+          {room.mode === 'tdm' && (
+            <span className="rift-display rift-num text-xl font-extrabold text-[var(--rift-ally)]">{scores[0]}</span>
+          )}
+          <div className="text-center leading-none">
+            <div data-testid="match-timer" className="rift-display rift-num text-2xl font-extrabold tracking-widest text-[var(--rift-text)]">
+              {timerText}
+            </div>
           </div>
+          {room.mode === 'tdm' && (
+            <span className="rift-display rift-num text-xl font-extrabold text-[var(--rift-enemy)]">{scores[1]}</span>
+          )}
         </div>
-        {room.mode === 'tdm' && <span className="font-mono text-xl font-black text-violet-400">{scores[1]}</span>}
+
+        {/* Non-obstructive Aim Lock Prompt anchored beneath Timer */}
+        {hud.alive && !paused && hud.pointerLocked === false && (
+          <div className="flex items-center gap-1.5 border border-[var(--rift-border-strong)] bg-[var(--rift-bg-overlay)] px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--rift-accent)]">
+            <Crosshair className="h-3 w-3" />
+            <span>Click anywhere to lock aim · [ESC] Menu</span>
+          </div>
+        )}
       </div>
 
-      {/* Top-Right Killfeed */}
-      <div className="fixed right-4 top-4 space-y-1 text-xs">
+      {/* Top-Right Compact Fading Killfeed */}
+      <div className="fixed right-4 top-3 flex w-64 flex-col gap-1 text-[11px]">
         {killfeed.slice(-5).map((k) => (
-          <div key={k.id} className="flex items-center gap-1.5 rounded border border-white/10 bg-[#070a0f]/75 px-3 py-1 backdrop-blur-md">
-            <span className="font-bold text-cyan-300">{k.killer}</span>
-            <span className="text-slate-400">[{WEAPON_LABELS[k.weaponCode] ?? 'Gun'}]</span>
-            {k.isHeadshot && <span className="font-black text-amber-400">HS</span>}
-            <span className="font-bold text-rose-300">{k.victim}</span>
+          <div key={k.id} className="flex items-center justify-between border-r-2 border-[var(--rift-accent)] bg-[var(--rift-bg-overlay)] px-2.5 py-1 font-medium">
+            <span className="truncate text-[var(--rift-ally)]">{k.killer}</span>
+            <span className="rift-mono mx-1.5 text-[9px] text-[var(--rift-text-muted)]">
+              [{WEAPON_CODE_NAMES[k.weaponCode] ?? 'GUN'}
+              {k.isHeadshot ? ' HS' : ''}]
+            </span>
+            <span className="truncate text-[var(--rift-enemy)]">{k.victim}</span>
           </div>
         ))}
       </div>
 
-      {/* Bottom-Left Keybind Hint & Tactical HP Module */}
-      <div className="fixed bottom-4 left-4 space-y-2">
-        <div className="text-[11px] font-medium text-slate-300/80">[1] Primary · [2] Pistol · [3] Knife · [4/G] Frag · [R] Reload · [Shift] Slide</div>
-        <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#070a0f]/75 px-4 py-2.5 backdrop-blur-xl">
-          <span className="font-mono text-lg font-black text-emerald-400">+ {hud.hp}</span>
-          <div className="h-2.5 w-36 overflow-hidden rounded-sm bg-white/15">
-            <div className="h-full bg-emerald-400 transition-all" style={{ width: `${Math.min(100, (hud.hp / hud.maxHp) * 100)}%` }} />
+      {/* Bottom-Left Tactical Health Bar */}
+      {hud.alive && (
+        <div className="fixed bottom-4 left-4 w-56 border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-3.5 py-2.5">
+          <div className="flex items-baseline justify-between">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--rift-text-muted)]">
+              <Heart className={`h-3 w-3 ${lowHp ? 'text-[var(--rift-danger)]' : 'text-[var(--rift-ally)]'}`} />
+              <span>HP</span>
+            </div>
+            <div className={`rift-display rift-num text-3xl font-extrabold leading-none ${lowHp ? 'text-[var(--rift-danger)]' : 'text-[var(--rift-text)]'}`}>
+              {hud.hp}
+            </div>
           </div>
-        </div>
-      </div>
-
-      {/* Slide Indicator */}
-      {hud.sliding && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 rounded border border-violet-400/50 bg-violet-500/20 px-3.5 py-1 text-[11px] font-black tracking-[0.22em] text-violet-200 backdrop-blur-md">
-          SLIDE
+          <div className="mt-2 h-1.5 w-full bg-[var(--rift-surface-2)]">
+            <div
+              className={`h-full transition-all duration-100 ${lowHp ? 'bg-[var(--rift-danger)]' : 'bg-[var(--rift-ally)]'}`}
+              style={{ width: `${hpPct}%` }}
+            />
+          </div>
         </div>
       )}
 
-      {/* Bottom-Right Weapon, 4-Slot Hotbar & Live Reload Module */}
-      <div className="fixed bottom-4 right-4 flex flex-col items-end gap-2">
-        <div className="flex items-center gap-1.5" data-testid="weapon-hotbar">
-          {[
-            { slot: 0 as ActiveSlot, keyLabel: '1', name: WEAPONS[hud.weaponId].name.split(' ')[0] },
-            { slot: 3 as ActiveSlot, keyLabel: '2', name: 'Pistol' },
-            { slot: 1 as ActiveSlot, keyLabel: '3', name: 'Knife' },
-            { slot: 2 as ActiveSlot, keyLabel: '4', name: `Frag (${hud.nadesLeft})` }
-          ].map((item) => {
-            const active = hud.activeSlot === item.slot;
-            return (
-              <div
-                key={item.slot}
-                data-active={active ? 'true' : 'false'}
-                className={`rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition ${
-                  active
-                    ? 'border-cyan-400/75 bg-cyan-500/20 text-white shadow-[0_0_12px_rgba(34,211,238,0.22)]'
-                    : 'border-white/10 bg-[#070a0f]/70 text-slate-400'
-                }`}
-              >
-                <span className="mr-1 font-mono text-cyan-300">[{item.keyLabel}]</span>
-                <span>{item.name}</span>
+      {/* Bottom-Right Weapon Readout + 4-Slot Strip */}
+      {hud.alive && (
+        <div className="fixed bottom-4 right-4 flex flex-col items-end gap-1.5">
+          {reloadPct > 0 && (
+            <div className="w-52 border border-[var(--rift-accent)] bg-[var(--rift-bg-overlay)] px-3 py-1.5">
+              <div className="mb-1 flex justify-between text-[10px] font-bold uppercase tracking-widest text-[var(--rift-accent)]">
+                <span>RELOADING</span>
+                <span className="rift-mono">{Math.round(reloadPct * 100)}%</span>
               </div>
-            );
-          })}
-        </div>
-        <div className="min-w-[186px] rounded-lg border border-white/10 bg-[#070a0f]/75 px-5 py-3 text-right backdrop-blur-xl">
-          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-300">
-            {hud.activeSlot === 1
-              ? 'Combat Knife'
-              : hud.activeSlot === 2
-              ? 'Frag Grenade'
-              : hud.activeSlot === 3
-              ? 'Tactical Pistol'
-              : WEAPONS[hud.weaponId].name}
-          </div>
-          <div className="font-mono text-2xl font-black tabular-nums">
-            {hud.activeSlot === 0
-              ? `${hud.ammo} / ${hud.maxAmmo}`
-              : hud.activeSlot === 3
-              ? `${hud.pistolAmmo ?? hud.ammo} / ${hud.activeSlot === 3 ? hud.maxAmmo : 12}`
-              : hud.activeSlot === 1
-              ? 'MELEE'
-              : `${hud.nadesLeft} LEFT`}
-          </div>
-          {reloading ? (
-            <div className="mt-1">
-              <div className="mb-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300">RELOADING</div>
-              <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
-                <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, Math.round((hud.reloadProgress ?? 0) * 100))}%` }} />
+              <div className="h-1 w-full bg-[var(--rift-surface-2)]">
+                <div className="h-full bg-[var(--rift-accent)] transition-all duration-75" style={{ width: `${Math.round(reloadPct * 100)}%` }} />
               </div>
             </div>
-          ) : (
-            <div className="mt-0.5 text-xs font-semibold text-amber-300">Frag Nades: {hud.nadesLeft}</div>
           )}
-        </div>
-      </div>
 
-      {/* Scoreboard [Tab] */}
+          <div className="border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-4 py-2 text-right">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--rift-accent)]">{activeWeaponName}</div>
+            <div className="rift-display rift-num text-3xl font-extrabold leading-none text-[var(--rift-text)]">
+              {hud.activeSlot === 1 ? 'MELEE' : hud.activeSlot === 2 ? `x${hud.nadesLeft}` : `${hud.ammo} / ${hud.maxAmmo}`}
+            </div>
+          </div>
+
+          <div data-testid="weapon-hotbar" className="rift-mono flex gap-1 text-[10px] font-bold">
+            {[
+              { slot: 0, label: `[1]${spec.name.split(' ')[0]}` },
+              { slot: 3, label: '[2]Pistol' },
+              { slot: 1, label: '[3]Knife' },
+              { slot: 2, label: `[4]Frag x${hud.nadesLeft}` }
+            ].map((item) => {
+              const active = hud.activeSlot === item.slot;
+              return (
+                <div
+                  key={item.slot}
+                  data-active={String(active)}
+                  className={`border px-2 py-1 ${
+                    active
+                      ? 'border-[var(--rift-accent)] bg-[var(--rift-surface-2)] text-[var(--rift-accent)]'
+                      : 'border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] text-[var(--rift-text-muted)]'
+                  }`}
+                >
+                  {item.label}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Scoreboard Overlay (TAB) */}
       {showScoreboard && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/65 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#0b0f17]/95 p-5">
-            <h3 className="mb-3 text-center text-sm font-black uppercase tracking-[0.22em]">Scoreboard</h3>
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
+          <div className="rift-chamfer-lg w-full max-w-2xl border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] p-5">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--rift-border)] pb-2">
+              <span className="rift-display text-xl font-extrabold uppercase tracking-wider">Scoreboard</span>
+              <span className="rift-mono text-[11px] uppercase text-[var(--rift-text-muted)]">
+                {room.mapId} // {room.mode} // {room.code}
+              </span>
+            </div>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-slate-400">
+              <thead className="rift-mono border-b border-[var(--rift-border)] text-[10px] uppercase text-[var(--rift-text-muted)]">
                 <tr>
                   <th className="py-2">Operator</th>
-                  <th>Team</th>
-                  <th>Score</th>
-                  <th>K</th>
-                  <th>D</th>
+                  <th className="py-2">Team</th>
+                  <th className="py-2 text-right">K</th>
+                  <th className="py-2 text-right">D</th>
+                  <th className="py-2 text-right">PTS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
-                {room.players.map((p) => (
-                  <tr key={p.userId}>
-                    <td className="py-2 font-bold">{p.username}</td>
-                    <td>{room.mode === 'ffa' ? 'FFA' : p.team === 0 ? 'Alpha' : 'Bravo'}</td>
-                    <td className="font-mono">{p.score}</td>
-                    <td className="font-mono">{p.kills}</td>
-                    <td className="font-mono">{p.deaths}</td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-[var(--rift-border)]">
+                {[...room.players]
+                  .sort((a, b) => b.score - a.score)
+                  .map((p) => (
+                    <tr key={p.userId}>
+                      <td className="py-2 font-bold text-[var(--rift-text)]">{p.username}</td>
+                      <td className={`rift-mono py-2 font-semibold ${p.team === 0 ? 'text-[var(--rift-ally)]' : 'text-[var(--rift-enemy)]'}`}>
+                        {room.mode === 'ffa' ? 'FFA' : p.team === 0 ? 'ALPHA' : 'BRAVO'}
+                      </td>
+                      <td className="rift-mono rift-num py-2 text-right">{p.kills}</td>
+                      <td className="rift-mono rift-num py-2 text-right text-[var(--rift-text-muted)]">{p.deaths}</td>
+                      <td className="rift-mono rift-num py-2 text-right font-bold text-[var(--rift-accent)]">{p.score}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* Spawn / Respawn Class Selector w/ Eliminated Banner & [Space] Quick Deploy */}
+      {/* Spawn / Respawn Class Selector */}
       {!hud.alive && !paused && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          {hud.eliminatedBy && (
-            <div
-              data-testid="eliminated-banner"
-              className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/15 px-5 py-2 text-center"
-            >
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-rose-300">Eliminated By</div>
-              <div className="text-lg font-black text-white">
-                {hud.eliminatedBy.killer}{' '}
-                {hud.eliminatedBy.headshot && <span className="ml-1 text-xs font-black text-amber-400">[HS]</span>}
-              </div>
-            </div>
-          )}
-          <h2 className="mb-1 text-2xl font-black tracking-[0.2em]">DEPLOY LOADOUT</h2>
-          <p className="mb-6 text-xs font-semibold uppercase tracking-widest text-cyan-300">
-            Standard Issue: Tactical Pistol + Combat Knife + 2 Frag Nades · [Space] Quick Deploy
-          </p>
-          <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
-            {WEAPON_LIST.map((w) => (
-              <button
-                key={w.id}
-                onClick={() => onSelectClass(w.id)}
-                className={`flex flex-col items-start rounded-lg border p-4 text-left transition hover:border-cyan-400 hover:bg-cyan-500/15 ${
-                  w.id === lastWeapon ? 'border-cyan-400/60 bg-cyan-500/10' : 'border-white/10 bg-[#0b0f17]/95'
-                }`}
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
+          <div className="rift-chamfer-lg w-full max-w-2xl border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] p-6">
+            {hud.eliminatedBy && (
+              <div
+                data-testid="eliminated-banner"
+                className="mb-4 flex items-center justify-center gap-2 border border-[var(--rift-danger)] bg-[#240d10] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#fecaca]"
               >
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">{OPERATOR_ROLES[w.id]}</div>
-                <div className="text-base font-black text-white">{w.name}</div>
-                <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-300">
-                  <div>RNG: {w.rangeLabel}</div>
-                  <div>MAG: {w.magSize}</div>
-                  <div>DMG: {w.baseDamage}</div>
-                  <div>RLD: {w.reloadSec}s</div>
-                </div>
+                <Skull className="h-4 w-4 text-[var(--rift-danger)]" />
+                <span>
+                  Eliminated by <strong className="text-white">{hud.eliminatedBy.killer}</strong> ({WEAPON_CODE_NAMES[hud.eliminatedBy.weaponCode] ?? 'Rifle'}
+                  {hud.eliminatedBy.headshot ? ' · HEADSHOT' : ''})
+                </span>
+              </div>
+            )}
+
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rift-border)] pb-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--rift-accent)]">Deployment</div>
+                <div className="rift-display text-2xl font-extrabold uppercase tracking-wider">SELECT OPERATOR CLASS</div>
+              </div>
+              <button
+                onClick={() => onSelectClass(lastWeapon)}
+                className="rift-chamfer-sm rift-btn rift-display inline-flex items-center gap-2 bg-[var(--rift-accent)] px-5 py-2 text-sm font-extrabold uppercase tracking-widest text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)]"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>[SPACE] Deploy ({WEAPONS[lastWeapon].name.split(' ')[0]})</span>
               </button>
-            ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {CLASSES.map((c) => {
+                const isLast = c.id === lastWeapon;
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => onSelectClass(c.id)}
+                    className={`rift-chamfer-sm rift-btn border p-4 text-left ${
+                      isLast
+                        ? 'border-[var(--rift-accent)] bg-[var(--rift-surface-2)]'
+                        : 'border-[var(--rift-border)] bg-[var(--rift-bg)] hover:border-[var(--rift-border-strong)] hover:bg-[var(--rift-surface-2)]'
+                    }`}
+                  >
+                    <div className="rift-display text-base font-extrabold uppercase text-[var(--rift-text)]">{c.name}</div>
+                    <div className="mt-1 text-[11px] font-medium text-[var(--rift-text-muted)]">{c.role}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Pause Menu [Esc] */}
+      {/* Escape Pause Overlay */}
       {paused && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-          <div className="flex w-72 flex-col gap-3 rounded-xl border border-white/10 bg-[#080b14] p-6 text-center">
-            <h2 className="mb-2 text-xl font-black tracking-[0.22em]">PAUSED</h2>
-            <button onClick={onResume} className="rounded-lg bg-gradient-to-r from-cyan-400 to-violet-500 py-2.5 text-sm font-black uppercase text-slate-950 hover:brightness-110">
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+          <div className="rift-chamfer-lg flex w-72 flex-col gap-2.5 border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] p-6">
+            <h2 className="rift-display mb-2 border-b border-[var(--rift-border)] pb-2 text-center text-2xl font-extrabold uppercase tracking-[0.22em]">
+              PAUSED
+            </h2>
+            <button
+              onClick={onResume}
+              className="rift-chamfer-sm rift-btn rift-display bg-[var(--rift-accent)] py-2.5 text-sm font-extrabold uppercase tracking-widest text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)]"
+            >
               Resume Game
             </button>
-            <button onClick={onOpenSettings} className="rounded-lg bg-white/10 py-2.5 text-sm font-bold uppercase hover:bg-white/20">
-              Settings
+            <button
+              onClick={onOpenSettings}
+              className="rift-btn inline-flex items-center justify-center gap-2 border border-[var(--rift-border)] bg-[var(--rift-bg)] py-2.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--rift-border-strong)]"
+            >
+              <Settings className="h-3.5 w-3.5 text-[var(--rift-text-muted)]" />
+              <span>Settings</span>
             </button>
-            <button onClick={onLeave} className="rounded-lg bg-rose-600 py-2.5 text-sm font-bold uppercase hover:bg-rose-500">
-              Leave Match
+            <button
+              onClick={onLeave}
+              className="rift-btn inline-flex items-center justify-center gap-2 border border-[var(--rift-danger)] bg-[#240d10] py-2.5 text-xs font-bold uppercase tracking-wider text-[#fecaca] hover:bg-[var(--rift-danger)] hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Leave Match</span>
             </button>
           </div>
         </div>

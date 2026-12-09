@@ -29,13 +29,13 @@ export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: numb
 
   return (
     <>
-      <SceneEnvironment intensity={0.95} />
-      <fogExp2 attach="fog" args={['#141b2d', 0.032]} />
+      <SceneEnvironment intensity={1.15} />
+      <fogExp2 attach="fog" args={['#141b2d', 0.015]} />
       <mesh material={skyMat}>
         <sphereGeometry args={[120, 24, 16]} />
       </mesh>
-      <hemisphereLight args={['#93c5fd', '#1e293b', 1.1]} />
-      <directionalLight position={[12, 20, 12]} intensity={1.9} color="#fff7ed" />
+      <hemisphereLight args={['#93c5fd', '#273244', 1.35]} />
+      <directionalLight position={[12, 20, 12]} intensity={2.2} color="#fff7ed" />
 
       {/* Industrial Concrete Hangar Deck */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, -4]} receiveShadow>
@@ -86,7 +86,7 @@ export function BlurredArenaDiorama({ lookY = 1.9, lookZ = -10 }: { lookY?: numb
           <boxGeometry args={[12, 5.6, 2.2]} />
           <meshStandardMaterial color="#273244" map={metalMaps?.map} roughness={0.7} />
         </mesh>
-        <pointLight position={[0, 1.2, 2]} color="#38bdf8" intensity={16} distance={16} />
+        <pointLight position={[0, 1.2, 2]} color="#e6b325" intensity={12} distance={16} />
       </group>
       <WithBlenderFallback fallback={null}>
         <PackMapProp piece="Box_01" position={[-2.9, 0.0, -3.4]} rotation={[0, 0.45, 0]} scale={0.011} />
@@ -112,13 +112,13 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
 
   useEffect(() => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 0.96, 0);
+      camera.lookAt(-0.36, 0.96, 0);
     }
   }, [camera]);
 
   useFrame((state) => {
     if (camera && typeof camera.lookAt === 'function') {
-      camera.lookAt(0, 0.96, 0);
+      camera.lookAt(-0.36, 0.96, 0);
     }
     if (groupRef.current) {
       groupRef.current.rotation.y = -0.22 + Math.sin(state.clock.elapsedTime * 0.45) * 0.08;
@@ -129,21 +129,21 @@ export function LobbyBackdrop({ user, showcaseWeapon, showcaseSlot = 0 }: LobbyB
     <>
       <BlurredArenaDiorama lookY={0.96} lookZ={0} />
       <directionalLight position={[2.8, 4.8, 4.6]} intensity={2.2} color="#fff7ed" castShadow />
-      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.45} color="#22d3ee" />
-      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.25} color="#a855f7" />
+      <directionalLight position={[-3.2, 2.8, -1.5]} intensity={1.15} color="#cbd5e1" />
+      <directionalLight position={[3.0, 2.4, -2.0]} intensity={1.1} color="#e6b325" />
 
       <group ref={groupRef} position={[0, 0, 0]}>
         <mesh position={[0, -0.035, 0]} receiveShadow>
           <cylinderGeometry args={[0.74, 0.88, 0.07, 32]} />
-          <meshStandardMaterial color="#101524" metalness={0.88} roughness={0.24} />
+          <meshStandardMaterial color="#0f131a" metalness={0.85} roughness={0.28} />
         </mesh>
         <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.69, 0.73, 36]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.78} />
+          <meshBasicMaterial color="#e6b325" transparent opacity={0.8} />
         </mesh>
         <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.84, 0.87, 36]} />
-          <meshBasicMaterial color="#a855f7" transparent opacity={0.55} />
+          <meshBasicMaterial color="#3d4b61" transparent opacity={0.65} />
         </mesh>
         <PlayerRig
           position={[0, 0, 0]}

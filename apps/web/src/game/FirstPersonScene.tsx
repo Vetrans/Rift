@@ -519,6 +519,7 @@ function MatchWorld({
 
   const smoothEyeYRef = useRef(1.62);
   const smoothSlideRollRef = useRef(0);
+  const camErrRef = useRef({ x: 0, y: 0, z: 0 });
   const matchRemainingSecRef = useRef(room.matchRemainingSec);
   const teamScoresRef = useRef<[number, number]>(room.teamScores);
 
@@ -532,7 +533,7 @@ function MatchWorld({
       pistolReloadUntilRef.current = reloadStartRef.current + reloadDurationRef.current;
     }
     adsRef.current = false;
-    soundEngine.playReload();
+    soundEngine.playReload(isPistol ? 'pistol' : weaponId);
   };
 
   const tryShootGun = () => {
@@ -578,7 +579,7 @@ function MatchWorld({
     }
 
     netClient.sendFire(seqRef.current, yawRef.current, pitchRef.current, adsRef.current);
-    soundEngine.playShot(isPistol ? 'smg' : (spec.id as WeaponId));
+    soundEngine.playShot(isPistol ? 'pistol' : (spec.id as WeaponId));
     recoilRef.current = Math.min(0.18, recoilRef.current + spec.recoilPitchRad);
     pitchRef.current = Math.min(1.48, pitchRef.current + spec.recoilPitchRad * 0.5);
     if (!room.modifiers.infiniteAmmo) {
@@ -680,7 +681,10 @@ function MatchWorld({
         adsRef.current = false;
       } else if (e.code === kb.frag || e.code === kb.fragAlt) {
         if (activeSlotRef.current !== 2) activeSlotRef.current = 2;
-        else if (localStateRef.current.nadesLeft > 0) netClient.sendJson({ type: 'throw_nade' });
+        else if (localStateRef.current.nadesLeft > 0) {
+          soundEngine.playThrow();
+          netClient.sendJson({ type: 'throw_nade' });
+        }
       } else if (e.code === kb.reload && localStateRef.current.alive) {
         const p = localStateRef.current;
         if (activeSlotRef.current === 3) {
@@ -736,6 +740,7 @@ function MatchWorld({
         prevHpRef.current = 100;
         smoothEyeYRef.current = 1.62;
         smoothSlideRollRef.current = 0;
+        camErrRef.current = { x: 0, y: 0, z: 0 };
         predRef.current.clear();
       }),
       netClient.on('snapshot', (snap) => {
@@ -758,6 +763,8 @@ function MatchWorld({
           }
           prevServerReloadingRef.current = isReloading;
 
+          const serverSliding = Boolean(mine.flags & 4);
+          const prevPos = localStateRef.current.pos;
           const authState: PlayerSimState = {
             ...localStateRef.current,
             pos: mine.pos,
@@ -766,7 +773,9 @@ function MatchWorld({
             maxHp: mine.maxHp ?? localStateRef.current.maxHp,
             alive: Boolean(mine.flags & 1),
             crouching: Boolean(mine.flags & 2),
-            sliding: Boolean(mine.flags & 4),
+            sliding: serverSliding,
+            slideTimer: serverSliding ? Math.max(0.24, localStateRef.current.slideTimer) : 0,
+            slideCooldown: serverSliding ? 0 : Math.min(localStateRef.current.slideCooldown, 0.25),
             team: mine.flags & 8 ? 1 : 0,
             grounded: Boolean(mine.flags & 16),
             weaponId: mine.weaponId,
@@ -774,12 +783,24 @@ function MatchWorld({
             ammo: mine.ammo,
             nadesLeft: mine.nadesLeft ?? localStateRef.current.nadesLeft
           };
-          localStateRef.current = predRef.current.reconcile(
+          const nextState = predRef.current.reconcile(
             authState,
             snap.ackSeq,
             MAPS[room.mapId],
             room.modifiers ?? DEFAULT_MATCH_MODIFIERS
           );
+          const dx = prevPos.x - nextState.pos.x;
+          const dy = prevPos.y - nextState.pos.y;
+          const dz = prevPos.z - nextState.pos.z;
+          // Smoothly absorb minor server reconciliation deltas so slides never visibly shiver
+          if (Math.hypot(dx, dz) < 2.8 && Math.abs(dy) < 1.5) {
+            camErrRef.current.x += dx;
+            camErrRef.current.y += dy;
+            camErrRef.current.z += dz;
+          } else {
+            camErrRef.current = { x: 0, y: 0, z: 0 };
+          }
+          localStateRef.current = nextState;
         }
 
         const nextMap = remoteTargetsRef.current;
@@ -893,6 +914,7 @@ function MatchWorld({
     const map = MAPS[room.mapId];
     const kb = settings.keybinds;
 
+    const wasSliding = localStateRef.current.sliding;
     while (accumRef.current >= 1 / 60) {
       accumRef.current -= 1 / 60;
       if (localStateRef.current.alive && !paused) {
@@ -910,20 +932,26 @@ function MatchWorld({
           ads: adsRef.current,
           activeSlot: activeSlotRef.current
         };
-        if (frame.slide && !localStateRef.current.sliding && localStateRef.current.grounded) {
-          soundEngine.playSlide();
-        }
         localStateRef.current = stepPlayerPhysics(localStateRef.current, frame, map, room.modifiers, 1 / 60);
         predRef.current.pushInput(frame);
         netClient.sendInput(frame);
       }
     }
+    if (!wasSliding && localStateRef.current.sliding) {
+      soundEngine.playSlide();
+    }
 
     const p = localStateRef.current;
-    const targetEyeY = getPlayerEyeHeight(p);
-    smoothEyeYRef.current += (targetEyeY - smoothEyeYRef.current) * (1 - Math.exp(-16 * dt));
-    smoothSlideRollRef.current += ((p.sliding ? 1 : 0) - smoothSlideRollRef.current) * (1 - Math.exp(-15 * dt));
+    const targetEyeY = p.sliding ? 0.90 : getPlayerEyeHeight(p);
+    const eyeRate = p.sliding ? 20 : 13;
+    smoothEyeYRef.current += (targetEyeY - smoothEyeYRef.current) * (1 - Math.exp(-eyeRate * dt));
+    smoothSlideRollRef.current += ((p.sliding ? 1 : 0) - smoothSlideRollRef.current) * (1 - Math.exp(-16 * dt));
     const slideAmt = smoothSlideRollRef.current;
+
+    const errDecay = Math.exp(-18 * dt);
+    camErrRef.current.x *= errDecay;
+    camErrRef.current.y *= errDecay;
+    camErrRef.current.z *= errDecay;
 
     shakeRef.current = Math.max(0, shakeRef.current - dt * 0.72);
     const shakeX = shakeRef.current > 0 ? Math.sin(state.clock.elapsedTime * 55) * shakeRef.current * 0.14 : 0;
@@ -941,15 +969,19 @@ function MatchWorld({
     }
     reloadProgRef.current = currentReloadProg;
 
-    camera.position.set(p.pos.x + shakeX, p.pos.y + smoothEyeYRef.current + shakeY, p.pos.z);
+    camera.position.set(
+      p.pos.x + camErrRef.current.x + shakeX,
+      p.pos.y + camErrRef.current.y + smoothEyeYRef.current + shakeY,
+      p.pos.z + camErrRef.current.z
+    );
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yawRef.current;
     camera.rotation.x = pitchRef.current;
-    camera.rotation.z = -0.022 * slideAmt;
+    camera.rotation.z = -0.012 * slideAmt;
 
     const persp = camera as THREE.PerspectiveCamera;
     const isScopedAds = adsRef.current && activeSlotRef.current === 0 && currentReloadProg === 0;
-    const targetFov = isScopedAds ? WEAPONS[p.weaponId].adsFov : settings.video.fov + slideAmt * 8.5;
+    const targetFov = isScopedAds ? WEAPONS[p.weaponId].adsFov : settings.video.fov + slideAmt * 9.5;
     if (Math.abs(persp.fov - targetFov) > 0.05) {
       persp.fov += (targetFov - persp.fov) * (1 - Math.exp(-16 * dt));
       persp.updateProjectionMatrix();
@@ -974,11 +1006,11 @@ function MatchWorld({
 
       viewmodelRef.current.position.copy(camera.position);
       viewmodelRef.current.rotation.copy(camera.rotation);
-      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX - handSign * 0.025 * slideAmt);
-      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY - 0.025 * slideAmt - 0.065 * reloadCurve);
+      viewmodelRef.current.translateX(handSign * (0.24 * (1 - adsBlend)) + swayX - handSign * 0.032 * slideAmt);
+      viewmodelRef.current.translateY(-0.21 * (1 - adsBlend) - 0.077 * adsBlend - swayY - 0.036 * slideAmt - 0.065 * reloadCurve);
       viewmodelRef.current.translateZ(-0.38 * (1 - adsBlend) - 0.22 * adsBlend + recoilRef.current * 0.45);
       viewmodelRef.current.rotateY(handSign * 0.055 * (1 - adsBlend));
-      viewmodelRef.current.rotateZ(-0.14 * slideAmt * (1 - adsBlend) + handSign * 0.42 * reloadCurve);
+      viewmodelRef.current.rotateZ(-0.20 * slideAmt * (1 - adsBlend) + handSign * 0.42 * reloadCurve);
       viewmodelRef.current.rotateX(recoilRef.current - 0.22 * reloadCurve);
     }
 

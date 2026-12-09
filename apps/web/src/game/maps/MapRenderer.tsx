@@ -553,12 +553,12 @@ function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
         <WithBlenderFallback fallback={null}>
           <PackMapProp piece="Building_01" position={[-54, 0, -6]} rotation={[0, Math.PI / 2, 0]} scale={0.016} />
           <PackMapProp piece="Building_01" position={[54, 0, 6]} rotation={[0, -Math.PI / 2, 0]} scale={0.016} />
-          <PackMapProp piece="Box_01" position={[-35, 0.37, 16.5]} scale={0.01} />
-          <PackMapProp piece="Box_01" position={[35, 0.37, -16.5]} scale={0.01} />
-          <PackMapProp piece="Brick_01" position={[-12, 0.11, -18]} scale={0.012} />
-          <PackMapProp piece="Brick_01" position={[12, 0.11, 18]} scale={0.012} />
-          <PackMapProp piece="WoodPlank_01" position={[-10.5, 0.02, 5]} rotation={[0, 0.4, 0]} scale={0.014} />
-          <PackMapProp piece="WoodPlank_02" position={[10.5, 0.02, -5]} rotation={[0, -0.5, 0]} scale={0.014} />
+          <PackMapProp piece="Box_01" position={[-35, 0, 16.5]} scale={0.01} />
+          <PackMapProp piece="Box_01" position={[35, 0, -16.5]} scale={0.01} />
+          <PackMapProp piece="Brick_01" position={[-12, 0, -18]} scale={0.012} />
+          <PackMapProp piece="Brick_01" position={[12, 0, 18]} scale={0.012} />
+          <PackMapProp piece="WoodPlank_01" position={[-10.5, 0, 5]} rotation={[0, 0.4, 0]} scale={0.014} />
+          <PackMapProp piece="WoodPlank_02" position={[10.5, 0, -5]} rotation={[0, -0.5, 0]} scale={0.014} />
           <PackMapProp piece="WallPart_01" position={[-42, 0, -32]} scale={0.01} />
           <PackMapProp piece="WallPart_01" position={[42, 0, 32]} scale={0.01} />
         </WithBlenderFallback>
@@ -625,11 +625,11 @@ function ArenaArchitecturalProps({ mapId }: { mapId: MapId }) {
         <PackMapProp piece="Jug_02" position={[-13.4, 0, 1.5]} scale={0.015} />
         <PackMapProp piece="Jug_01" position={[13.4, 0, -1.5]} scale={0.015} />
         <PackMapProp piece="Jug_02" position={[13.4, 0, 1.5]} scale={0.015} />
-        <PackMapProp piece="Box_01" position={[-19, 0.37, -11]} scale={0.01} />
-        <PackMapProp piece="Box_01" position={[19, 0.37, 11]} scale={0.01} />
+        <PackMapProp piece="Box_01" position={[-19, 0, -11]} scale={0.01} />
+        <PackMapProp piece="Box_01" position={[19, 0, 11]} scale={0.01} />
         <PackMapProp piece="Wall_02" position={[-19, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.01} />
         <PackMapProp piece="Wall_02" position={[19, 0, 0]} rotation={[0, Math.PI / 2, 0]} scale={0.01} />
-        <PackMapProp piece="WoodPlank_03" position={[-6, 0.02, -9]} rotation={[0, 0.25, 0]} scale={0.014} />
+        <PackMapProp piece="WoodPlank_03" position={[-6, 0, -9]} rotation={[0, 0.25, 0]} scale={0.014} />
       </WithBlenderFallback>
 
       {/* Outer Cypress Trees & Rolling Vineyard Horizon Hills */}
@@ -700,7 +700,7 @@ export function MapRenderer({ mapId }: { mapId: MapId }) {
   });
 
   const floorKind: TextureKind = map.floorMaterial === 'limestone' ? 'limestone' : 'concrete';
-  const floorHex = map.floorMaterial === 'limestone' ? '#cbb494' : '#8b95a3';
+  const floorHex = map.floorMaterial === 'limestone' ? '#cbb494' : '#a89074';
   const floorMaps = getPbrMaps(floorKind, floorHex, 20, 20);
 
   const fogColor = mapId === 'factory' ? '#c8daf0' : '#f0dfb4';

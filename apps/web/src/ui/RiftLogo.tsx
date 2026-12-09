@@ -1,27 +1,21 @@
-export function RiftEmblem({ className = 'h-8 w-8' }: { className?: string }) {
+export function RiftEmblem({ className = 'h-7 w-7' }: { className?: string }) {
   return (
-    <img
-      src="/rift-logo.jpg"
-      alt="RIFT Emblem"
-      draggable={false}
-      className={`${className} shrink-0 rounded-md object-contain mix-blend-screen`}
-    />
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <polygon points="3,3 29,3 29,23 23,29 3,29" fill="#0f131a" stroke="#27303f" strokeWidth="1.5" />
+      <polygon points="8,7 19,7 13,25 8,25" fill="#f1f4f8" />
+      <polygon points="21,7 25,7 17,25 13,25" fill="#e6b325" />
+    </svg>
   );
 }
 
 export function RiftWordmark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
-  const iconCls = size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-7 w-7' : 'h-9 w-9';
-  const textCls =
-    size === 'lg'
-      ? 'text-4xl tracking-[0.28em]'
-      : size === 'sm'
-        ? 'text-lg tracking-[0.22em]'
-        : 'text-xl tracking-[0.26em]';
+  const iconCls = size === 'lg' ? 'h-9 w-9' : size === 'sm' ? 'h-5 w-5' : 'h-7 w-7';
+  const textCls = size === 'lg' ? 'text-4xl' : size === 'sm' ? 'text-base' : 'text-2xl';
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
       <RiftEmblem className={iconCls} />
-      <span className={`font-black text-white ${textCls}`}>
-        RI<span className="bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">FT</span>
+      <span className={`rift-display font-extrabold uppercase tracking-[0.2em] text-[var(--rift-text)] leading-none ${textCls}`}>
+        RI<span className="text-[var(--rift-accent)]">F</span>T
       </span>
     </div>
   );

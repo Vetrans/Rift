@@ -9,7 +9,7 @@ import {
   type WeaponId
 } from '@rift/shared';
 import { Canvas } from '@react-three/fiber';
-import { Copy, Settings, Shield, Users } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Eye, LogOut, Play, RotateCcw, Settings, Shield, Sliders, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import * as THREE from 'three';
 import { LobbyBackdrop } from '../game/LobbyBackdrop.js';
@@ -73,8 +73,8 @@ export function LobbyLayout({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#05070e] text-slate-100">
-      {/* Single Unified 3D RIFT Hangar Stage + Illuminated Operator */}
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--rift-bg)] text-[var(--rift-text)]">
+      {/* Full-Bleed 3D Operator Hangar */}
       {!privateRoom && (
         <>
           <div className="pointer-events-none absolute inset-0 z-0">
@@ -84,39 +84,44 @@ export function LobbyLayout({
               gl={{
                 antialias: true,
                 toneMapping: THREE.ACESFilmicToneMapping,
-                toneMappingExposure: 1.15
+                toneMappingExposure: 1.12
               }}
-              camera={{ position: [0.04, 1.12, 3.25], fov: 42 }}
+              camera={{ position: [-0.72, 1.14, 3.3], fov: 42 }}
             >
               <LobbyBackdrop user={user} showcaseWeapon={lastWeapon} showcaseSlot={0} />
             </Canvas>
           </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,transparent_32%,rgba(5,7,14,0.78)_100%)]" />
+          <div
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{
+              background: 'linear-gradient(90deg, rgba(8,10,14,0.92) 0%, rgba(8,10,14,0.52) 40%, rgba(8,10,14,0.18) 100%)'
+            }}
+          />
         </>
       )}
 
-      {/* Precision Rift Top Navigation */}
-      <header className="relative z-10 flex items-center justify-between border-b border-white/10 bg-[#060914]/75 px-6 py-3 backdrop-blur-xl">
-        <div className="flex items-center gap-4">
+      {/* Top Navigation Rail */}
+      <header className="relative z-10 flex h-14 shrink-0 items-center justify-between border-b border-[var(--rift-border)] bg-[var(--rift-bg)] px-6">
+        <div className="flex items-center gap-5">
           <RiftWordmark size="md" />
-          <div className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-300 sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span className="font-mono tabular-nums">{onlineCount}</span>
-            <span className="text-slate-400">Online</span>
+          <div className="hidden items-center gap-2 border-l border-[var(--rift-border)] pl-5 text-[11px] font-semibold uppercase tracking-widest text-[var(--rift-text-muted)] sm:flex">
+            <span className="h-2 w-2 bg-[var(--rift-ally)]" />
+            <span className="rift-mono text-[var(--rift-text)]">{onlineCount}</span>
+            <span>Online</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <nav className="flex items-center gap-2 text-xs">
           <button
             onClick={() => {
               soundEngine.playUiClick();
               setShowFriends(true);
             }}
-            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10"
+            className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-1.5 font-bold uppercase tracking-wider text-[var(--rift-text)] hover:border-[var(--rift-border-strong)] hover:bg-[var(--rift-surface-2)]"
           >
-            <Users className="h-3.5 w-3.5 text-cyan-400" />
+            <Users className="h-3.5 w-3.5 text-[var(--rift-accent)]" />
             <span>Squad</span>
-            <span className="font-mono text-[11px] text-slate-400">({party?.memberIds.length ?? 1}/4)</span>
+            <span className="rift-mono text-[11px] text-[var(--rift-text-muted)]">({party?.memberIds.length ?? 1}/4)</span>
           </button>
 
           <button
@@ -124,9 +129,9 @@ export function LobbyLayout({
               soundEngine.playUiClick();
               setShowSettings(true);
             }}
-            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-violet-400/40 hover:bg-white/10"
+            className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-1.5 font-bold uppercase tracking-wider text-[var(--rift-text)] hover:border-[var(--rift-border-strong)] hover:bg-[var(--rift-surface-2)]"
           >
-            <Settings className="h-3.5 w-3.5 text-violet-300" />
+            <Settings className="h-3.5 w-3.5 text-[var(--rift-text-muted)]" />
             <span className="hidden sm:inline">Settings</span>
           </button>
 
@@ -135,122 +140,131 @@ export function LobbyLayout({
               soundEngine.playUiClick();
               setShowAccount(true);
             }}
-            className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10"
+            className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-1.5 font-bold uppercase tracking-wider text-[var(--rift-text)] hover:border-[var(--rift-border-strong)] hover:bg-[var(--rift-surface-2)]"
           >
-            <Shield className="h-3.5 w-3.5 text-cyan-400" />
+            <Shield className="h-3.5 w-3.5 text-[var(--rift-ally)]" />
             <span>{user.username ?? 'Account'}</span>
           </button>
 
           <button
             onClick={onSignOut}
-            className="rounded-md border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-500/30"
+            className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-1.5 font-bold uppercase tracking-wider text-[var(--rift-danger)] hover:border-[var(--rift-danger)] hover:bg-[#240d10]"
           >
-            Sign Out
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign Out</span>
           </button>
-        </div>
+        </nav>
       </header>
 
-      {/* Dismissible Lobby / Server Error Banner */}
+      {/* Dismissible Lobby / Server Alert */}
       {lobbyError && (
         <div
           role="alert"
-          className="relative z-20 mx-auto mt-3 flex w-full max-w-md items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/90 px-4 py-2.5 text-xs font-semibold text-rose-100 shadow-lg"
+          className="relative z-20 mx-6 mt-3 flex max-w-md items-center justify-between gap-3 border border-[var(--rift-danger)] bg-[#240d10] px-4 py-2 text-xs font-semibold text-[#fecaca]"
         >
-          <span>{lobbyError}</span>
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--rift-danger)]" />
+            <span>{lobbyError}</span>
+          </span>
           {onDismissError && (
-            <button onClick={onDismissError} className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-bold hover:bg-rose-500/40">
+            <button onClick={onDismissError} className="border border-[var(--rift-danger)] px-2 py-0.5 text-[10px] font-bold uppercase hover:bg-[var(--rift-danger)] hover:text-white">
               Dismiss
             </button>
           )}
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="relative z-10 flex-1 overflow-y-auto p-6">
+      {/* Main View */}
+      <main className="relative z-10 flex-1 overflow-y-auto px-6 py-6">
         {!privateRoom ? (
-          <div className="mx-auto flex h-full max-w-6xl flex-col justify-between">
-            {/* Top Operator Tag */}
-            <div className="flex items-start justify-between">
-              <div className="relative overflow-hidden rounded-lg border border-white/10 bg-[#060914]/75 px-4 py-3 backdrop-blur-xl">
-                <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-cyan-400/70 to-violet-500/70" />
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-400">Rift Operator</div>
-                <div className="mt-0.5 text-base font-black tracking-wide text-white">
+          /* Left-Aligned Tactical Menu over Full-Bleed 3D Stage */
+          <div className="flex h-full max-w-sm flex-col justify-between">
+            {/* Top Operator Summary + Primary Play Block */}
+            <div className="space-y-5">
+              <div className="rift-chamfer border-l-2 border-[var(--rift-accent)] border-y border-r border-y-[var(--rift-border)] border-r-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-4 py-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--rift-accent)]">Rift Operator</span>
+                  {party?.code && (
+                    <span className="rift-mono text-[10px] uppercase tracking-widest text-[var(--rift-text-muted)]">
+                      SQUAD <strong className="text-[var(--rift-text)]">{party.code}</strong>
+                    </span>
+                  )}
+                </div>
+                <div className="rift-display mt-0.5 text-2xl font-extrabold uppercase tracking-wider text-[var(--rift-text)]">
                   {user.clanTag ? `[${user.clanTag}] ` : ''}
                   {user.username}
                 </div>
-                <div className="mt-1 flex items-center gap-3 font-mono text-[11px] text-slate-400">
-                  <span>KILLS {user.stats.kills}</span>
-                  <span>WINS {user.stats.wins}</span>
+                <div className="rift-mono mt-1.5 flex items-center gap-4 text-[11px] text-[var(--rift-text-muted)]">
+                  <span>
+                    KILLS <strong className="text-[var(--rift-text)]">{user.stats.kills}</strong>
+                  </span>
+                  <span>
+                    WINS <strong className="text-[var(--rift-text)]">{user.stats.wins}</strong>
+                  </span>
+                  <span>
+                    K/D <strong className="text-[var(--rift-text)]">{(user.stats.kills / Math.max(1, user.stats.deaths)).toFixed(2)}</strong>
+                  </span>
                 </div>
               </div>
 
-              {party?.code && (
-                <div className="rounded-lg border border-white/10 bg-[#060914]/75 px-3.5 py-2.5 text-right backdrop-blur-xl">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Squad Code</div>
-                  <div className="font-mono text-sm font-bold tracking-widest text-violet-300">{party.code}</div>
-                </div>
-              )}
-            </div>
-
-            {/* Bottom Last-Used Operator Summary & Deployment Bar */}
-            <div className="flex flex-col items-center justify-between gap-4 pb-2 md:flex-row md:items-end">
-              <div className="relative overflow-hidden rounded-lg border border-white/10 bg-[#060914]/80 px-4 py-2.5 backdrop-blur-xl">
-                <div className="absolute inset-y-0 left-0 w-[2px] bg-gradient-to-b from-cyan-400 to-violet-500" />
-                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                  Active Loadout · {OPERATOR_CLASS_TITLES[lastWeapon]}
-                </div>
-                <div className="mt-0.5 flex items-center gap-2 text-xs font-bold text-cyan-300">
-                  <span>{lastWeaponSpec.name}</span>
-                  <span className="text-slate-500">·</span>
-                  <span className="font-mono text-[11px] text-slate-300">Sidearm: Pistol</span>
-                </div>
-              </div>
-
-              {/* Match Host & Join Code Dock */}
-              <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
-                <form
-                  onSubmit={handleJoinCode}
-                  className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#060914]/85 backdrop-blur-xl"
-                >
-                  <input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value)}
-                    placeholder="ROOM CODE"
-                    maxLength={8}
-                    className="w-28 bg-transparent px-3 py-3 text-center font-mono text-xs font-bold uppercase tracking-widest text-white placeholder-slate-500 outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="border-l border-white/10 bg-white/10 px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-200 transition hover:bg-white/20"
-                  >
-                    Join
-                  </button>
-                </form>
-
+              {/* Primary Deployment CTA */}
+              <div className="space-y-2.5">
                 <button
                   onClick={() => {
                     soundEngine.playUiClick();
                     netClient.sendJson({ type: 'create_private', mapId: 'factory', mode: 'tdm' });
                   }}
-                  className="rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 px-10 py-3 text-sm font-black uppercase tracking-[0.22em] text-slate-950 shadow-lg shadow-violet-500/20 transition hover:brightness-110"
+                  className="rift-chamfer rift-btn rift-display flex w-full items-center justify-between bg-[var(--rift-accent)] px-6 py-4 text-xl font-extrabold uppercase tracking-[0.2em] text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)]"
                 >
-                  Host Match
+                  <span>Host Match</span>
+                  <Play className="h-5 w-5 fill-current" />
                 </button>
+
+                <form onSubmit={handleJoinCode} className="flex border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)]">
+                  <input
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    placeholder="ROOM CODE"
+                    maxLength={8}
+                    className="rift-mono flex-1 bg-transparent px-3.5 py-2.5 text-xs font-bold uppercase tracking-[0.22em] text-[var(--rift-text)] placeholder-[#4d586b] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rift-btn border-l border-[var(--rift-border)] bg-[var(--rift-surface-2)] px-5 py-2.5 text-xs font-extrabold uppercase tracking-widest text-[var(--rift-text)] hover:border-[var(--rift-accent)] hover:bg-[var(--rift-surface-3)]"
+                  >
+                    Join
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Bottom Active Loadout Readout */}
+            <div className="rift-chamfer-sm border border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-4 py-3">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--rift-text-muted)]">
+                <span>Active Loadout</span>
+                <span className="text-[var(--rift-accent)]">{OPERATOR_CLASS_TITLES[lastWeapon]}</span>
+              </div>
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="rift-display text-lg font-bold uppercase tracking-wider text-[var(--rift-text)]">
+                  {lastWeaponSpec.name}
+                </span>
+                <span className="rift-mono text-[11px] text-[var(--rift-text-muted)]">Sidearm: Pistol</span>
               </div>
             </div>
           </div>
         ) : (
-          /* Rift Match Briefing Room */
-          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-xl border border-white/10 bg-[#080b14]/95 p-6 shadow-2xl backdrop-blur-xl">
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400" />
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          /* Match Briefing Room */
+          <div className="rift-chamfer-lg mx-auto max-w-5xl border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] p-6">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rift-border)] pb-4">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-violet-400">Rift Briefing</div>
-                <div className="text-2xl font-black tracking-wide text-white">{MAPS[privateRoom.mapId].name}</div>
-                <div className="mt-0.5 text-xs text-slate-400">
-                  {privateRoom.mode.toUpperCase()} · Room Code{' '}
-                  <span className="font-mono font-bold tracking-widest text-cyan-300">{privateRoom.code}</span> ·{' '}
-                  {privateRoom.modifiers.timeLimitMin} min
+                <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--rift-accent)]">Rift Briefing</div>
+                <div className="rift-display text-3xl font-extrabold uppercase tracking-wider text-[var(--rift-text)]">
+                  {MAPS[privateRoom.mapId].name}
+                </div>
+                <div className="rift-mono mt-0.5 text-xs text-[var(--rift-text-muted)]">
+                  {privateRoom.mode.toUpperCase()} // ROOM{' '}
+                  <strong className="tracking-widest text-[var(--rift-text)]">{privateRoom.code}</strong> //{' '}
+                  {privateRoom.modifiers.timeLimitMin} MIN
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -261,22 +275,23 @@ export function LobbyLayout({
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   }}
-                  className="flex items-center gap-1.5 rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
+                  className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-bg)] px-3 py-1.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--rift-border-strong)]"
                 >
-                  <Copy className="h-3.5 w-3.5 text-cyan-400" />
+                  {copied ? <Check className="h-3.5 w-3.5 text-[var(--rift-ally)]" /> : <Copy className="h-3.5 w-3.5 text-[var(--rift-accent)]" />}
                   <span>{copied ? 'Copied!' : 'Copy Invite'}</span>
                 </button>
                 <button
                   onClick={() => netClient.sendJson({ type: 'switch_team' })}
-                  className="rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
+                  className="rift-btn border border-[var(--rift-border)] bg-[var(--rift-bg)] px-3 py-1.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--rift-border-strong)]"
                 >
                   Switch Teams
                 </button>
                 <button
                   onClick={() => netClient.sendJson({ type: 'toggle_spectate' })}
-                  className="rounded border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
+                  className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-border)] bg-[var(--rift-bg)] px-3 py-1.5 text-xs font-bold uppercase tracking-wider hover:border-[var(--rift-border-strong)]"
                 >
-                  Spectate
+                  <Eye className="h-3.5 w-3.5 text-[var(--rift-text-muted)]" />
+                  <span>Spectate</span>
                 </button>
               </div>
             </div>
@@ -284,17 +299,20 @@ export function LobbyLayout({
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {/* Teams Roster */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-2">
-                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-4">
-                  <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-cyan-300">
-                    {privateRoom.mode === 'ffa' ? 'Operators' : 'Team Alpha'}
+                <div className="border-t-2 border-[var(--rift-ally)] border-x border-b border-x-[var(--rift-border)] border-b-[var(--rift-border)] bg-[var(--rift-bg)] p-4">
+                  <div className="mb-3 flex items-center justify-between text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--rift-ally)]">
+                    <span>{privateRoom.mode === 'ffa' ? 'Operators' : 'Team Alpha'}</span>
+                    <span className="rift-mono text-[10px] text-[var(--rift-text-muted)]">
+                      {privateRoom.players.filter((p) => privateRoom.mode === 'ffa' || p.team === 0).length}
+                    </span>
                   </div>
                   <div className="space-y-1.5 text-xs">
                     {privateRoom.players
                       .filter((p) => privateRoom.mode === 'ffa' || p.team === 0)
                       .map((p) => (
-                        <div key={p.userId} className="flex justify-between rounded border border-white/5 bg-black/45 px-3 py-2">
-                          <span className="font-bold text-white">{p.username}</span>
-                          <span className={p.ready ? 'font-mono text-emerald-400' : 'font-mono text-slate-400'}>
+                        <div key={p.userId} className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-2">
+                          <span className="font-bold text-[var(--rift-text)]">{p.username}</span>
+                          <span className={`rift-mono text-[11px] font-semibold ${p.ready ? 'text-[var(--rift-ally)]' : 'text-[var(--rift-text-muted)]'}`}>
                             {p.spectating ? 'SPEC' : p.ready ? 'READY' : 'NOT READY'}
                           </span>
                         </div>
@@ -303,15 +321,20 @@ export function LobbyLayout({
                 </div>
 
                 {privateRoom.mode === 'tdm' && (
-                  <div className="rounded-lg border border-violet-500/25 bg-violet-500/5 p-4">
-                    <div className="mb-2.5 text-xs font-black uppercase tracking-widest text-violet-300">Team Bravo</div>
+                  <div className="border-t-2 border-[var(--rift-enemy)] border-x border-b border-x-[var(--rift-border)] border-b-[var(--rift-border)] bg-[var(--rift-bg)] p-4">
+                    <div className="mb-3 flex items-center justify-between text-xs font-extrabold uppercase tracking-[0.2em] text-[var(--rift-enemy)]">
+                      <span>Team Bravo</span>
+                      <span className="rift-mono text-[10px] text-[var(--rift-text-muted)]">
+                        {privateRoom.players.filter((p) => p.team === 1).length}
+                      </span>
+                    </div>
                     <div className="space-y-1.5 text-xs">
                       {privateRoom.players
                         .filter((p) => p.team === 1)
                         .map((p) => (
-                          <div key={p.userId} className="flex justify-between rounded border border-white/5 bg-black/45 px-3 py-2">
-                            <span className="font-bold text-white">{p.username}</span>
-                            <span className={p.ready ? 'font-mono text-emerald-400' : 'font-mono text-slate-400'}>
+                          <div key={p.userId} className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-2">
+                            <span className="font-bold text-[var(--rift-text)]">{p.username}</span>
+                            <span className={`rift-mono text-[11px] font-semibold ${p.ready ? 'text-[var(--rift-ally)]' : 'text-[var(--rift-text-muted)]'}`}>
                               {p.spectating ? 'SPEC' : p.ready ? 'READY' : 'NOT READY'}
                             </span>
                           </div>
@@ -321,19 +344,19 @@ export function LobbyLayout({
                 )}
               </div>
 
-              {/* Map, Mode & Settings Controls */}
+              {/* Match Controls */}
               <div className="space-y-4">
                 <div>
-                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Arena Map</div>
+                  <div className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--rift-text-muted)]">Arena Map</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(['factory', 'vineyard'] as MapId[]).map((mId) => (
                       <button
                         key={mId}
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mapId: mId })}
-                        className={`rounded border px-3 py-2 text-xs font-bold transition ${
+                        className={`rift-btn border px-3 py-2 text-xs font-bold uppercase tracking-wider ${
                           privateRoom.mapId === mId
-                            ? 'border-cyan-400 bg-cyan-500/15 text-white'
-                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                            ? 'border-[var(--rift-accent)] bg-[var(--rift-surface-2)] text-[var(--rift-accent)]'
+                            : 'border-[var(--rift-border)] bg-[var(--rift-bg)] text-[var(--rift-text-muted)] hover:border-[var(--rift-border-strong)] hover:text-[var(--rift-text)]'
                         }`}
                       >
                         {MAPS[mId].name}
@@ -343,16 +366,16 @@ export function LobbyLayout({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Game Mode</div>
+                  <div className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--rift-text-muted)]">Game Mode</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(['ffa', 'tdm'] as GameMode[]).map((mode) => (
                       <button
                         key={mode}
                         onClick={() => netClient.sendJson({ type: 'lobby_update', mode })}
-                        className={`rounded border px-3 py-2 text-xs font-bold uppercase transition ${
+                        className={`rift-btn border px-3 py-2 text-xs font-bold uppercase tracking-wider ${
                           privateRoom.mode === mode
-                            ? 'border-violet-400 bg-violet-500/15 text-white'
-                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                            ? 'border-[var(--rift-accent)] bg-[var(--rift-surface-2)] text-[var(--rift-accent)]'
+                            : 'border-[var(--rift-border)] bg-[var(--rift-bg)] text-[var(--rift-text-muted)] hover:border-[var(--rift-border-strong)] hover:text-[var(--rift-text)]'
                         }`}
                       >
                         {mode.toUpperCase()}
@@ -363,23 +386,24 @@ export function LobbyLayout({
 
                 <button
                   onClick={() => setShowMatchSettings(true)}
-                  className="w-full rounded border border-white/10 bg-white/5 py-2 text-xs font-bold uppercase tracking-wider hover:bg-white/15"
+                  className="rift-btn flex w-full items-center justify-center gap-2 border border-[var(--rift-border)] bg-[var(--rift-bg)] py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--rift-text)] hover:border-[var(--rift-border-strong)]"
                 >
-                  Match Rules & Modifiers
+                  <Sliders className="h-3.5 w-3.5 text-[var(--rift-accent)]" />
+                  <span>Match Rules & Modifiers</span>
                 </button>
 
                 <div className="flex gap-2 pt-2">
                   {privateRoom.hostUserId === user.id ? (
                     <button
                       onClick={() => netClient.sendJson({ type: 'start_match' })}
-                      className="flex-1 rounded-lg bg-gradient-to-r from-cyan-400 to-violet-500 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:brightness-110"
+                      className="rift-chamfer-sm rift-btn rift-display flex-1 bg-[var(--rift-accent)] py-3 text-base font-extrabold uppercase tracking-[0.2em] text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)]"
                     >
                       START MATCH
                     </button>
                   ) : (
                     <button
                       onClick={() => netClient.sendJson({ type: 'toggle_ready' })}
-                      className="flex-1 rounded-lg bg-emerald-500 py-2.5 text-sm font-black uppercase tracking-widest text-slate-950 transition hover:bg-emerald-400"
+                      className="rift-chamfer-sm rift-btn rift-display flex-1 bg-[var(--rift-ally)] py-3 text-base font-extrabold uppercase tracking-[0.2em] text-[#080a0e] hover:brightness-110"
                     >
                       {privateRoom.players.find((p) => p.userId === user.id)?.ready ? 'UNREADY' : 'READY'}
                     </button>
@@ -390,7 +414,7 @@ export function LobbyLayout({
                       netClient.sendJson({ type: 'leave_room' });
                       onLeaveRoom?.();
                     }}
-                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-sm font-bold uppercase text-rose-200 transition hover:bg-rose-500/30"
+                    className="rift-btn border border-[var(--rift-danger)] bg-[#240d10] px-4 py-3 text-xs font-extrabold uppercase tracking-widest text-[#fecaca] hover:bg-[var(--rift-danger)] hover:text-white"
                   >
                     Leave
                   </button>
@@ -401,7 +425,6 @@ export function LobbyLayout({
         )}
       </main>
 
-      {/* Match Rules / Modifiers Modal */}
       {showMatchSettings && privateRoom && (
         <MatchSettingsModal
           modifiers={privateRoom.modifiers}
@@ -422,7 +445,7 @@ export function LobbyLayout({
   );
 }
 
-function MatchSettingsModal({
+export function MatchSettingsModal({
   modifiers,
   onClose,
   onSave
@@ -435,13 +458,26 @@ function MatchSettingsModal({
   const update = <K extends keyof MatchModifiers>(k: K, v: MatchModifiers[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl border border-white/10 bg-[#080b14] p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-black tracking-wider">MATCH RULES</h3>
-          <button onClick={() => setDraft({ ...DEFAULT_MATCH_MODIFIERS })} className="text-xs font-bold text-rose-400">
-            Reset All
-          </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+      <div className="rift-chamfer-lg flex max-h-[85vh] w-full max-w-xl flex-col border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] p-6 text-[var(--rift-text)]">
+        <div className="mb-4 flex items-center justify-between border-b border-[var(--rift-border)] pb-3">
+          <h3 className="rift-display text-xl font-extrabold uppercase tracking-wider">MATCH RULES</h3>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setDraft({ ...DEFAULT_MATCH_MODIFIERS })}
+              className="rift-btn inline-flex items-center gap-1 border border-[var(--rift-danger)] bg-[#240d10] px-2.5 py-1 text-xs font-bold uppercase text-[#fecaca]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset All</span>
+            </button>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="border border-[var(--rift-border)] bg-[var(--rift-surface-2)] p-1 text-[var(--rift-text-muted)] hover:text-[var(--rift-text)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto pr-1 text-xs">
@@ -462,11 +498,17 @@ function MatchSettingsModal({
           <ModRow label="Reload Speed" value={draft.reloadSpeed} options={[['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant']]} onChange={(v) => update('reloadSpeed', v as MatchModifiers['reloadSpeed'])} />
         </div>
 
-        <div className="mt-4 flex gap-2">
-          <button onClick={() => onSave(draft)} className="flex-1 rounded bg-gradient-to-r from-cyan-400 to-violet-500 py-2 text-xs font-black uppercase text-slate-950">
+        <div className="mt-4 flex gap-2 border-t border-[var(--rift-border)] pt-4">
+          <button
+            onClick={() => onSave(draft)}
+            className="rift-chamfer-sm rift-btn rift-display flex-1 bg-[var(--rift-accent)] py-2.5 text-sm font-extrabold uppercase tracking-[0.18em] text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)]"
+          >
             Save
           </button>
-          <button onClick={onClose} className="rounded bg-white/10 px-4 py-2 text-xs font-bold uppercase">
+          <button
+            onClick={onClose}
+            className="rift-btn border border-[var(--rift-border)] bg-[var(--rift-surface-2)] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--rift-text)]"
+          >
             Cancel
           </button>
         </div>
@@ -487,9 +529,13 @@ function ModRow({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex items-center justify-between rounded bg-white/5 px-3 py-2">
-      <span className="font-semibold text-slate-200">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded bg-slate-800 px-2.5 py-1 text-white">
+    <div className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-3 py-2">
+      <span className="font-medium text-[var(--rift-text)]">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="border border-[var(--rift-border)] bg-[var(--rift-surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--rift-text)] outline-none focus:border-[var(--rift-accent)]"
+      >
         {options.map(([k, text]) => (
           <option key={k} value={k}>
             {text}

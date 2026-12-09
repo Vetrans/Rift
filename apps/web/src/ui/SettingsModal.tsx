@@ -1,165 +1,186 @@
-import { X } from 'lucide-react';
+import { RotateCcw, Sliders, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { soundEngine } from '../lib/audio.js';
 import { useSettingsStore } from '../lib/settingsStore.js';
 
-type TabId = 'general' | 'controls' | 'keybinds' | 'audio' | 'video' | 'crosshair' | 'controller';
+type Tab = 'general' | 'controls' | 'keybinds' | 'audio' | 'video' | 'crosshair' | 'controller';
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'general', label: 'GENERAL' },
-  { id: 'controls', label: 'CONTROLS' },
-  { id: 'keybinds', label: 'KEYBINDS' },
-  { id: 'audio', label: 'AUDIO' },
-  { id: 'video', label: 'VIDEO' },
-  { id: 'crosshair', label: 'CROSSHAIR' },
-  { id: 'controller', label: 'CONTROLLER' }
+const TAB_LABELS: Array<[Tab, string]> = [
+  ['general', 'GENERAL'],
+  ['controls', 'CONTROLS'],
+  ['keybinds', 'KEYBINDS'],
+  ['audio', 'AUDIO'],
+  ['video', 'VIDEO'],
+  ['crosshair', 'CROSSHAIR'],
+  ['controller', 'CONTROLLER']
 ];
 
 const KEYBIND_LABELS: Array<[string, string]> = [
-  ['forward', 'Forward'],
-  ['backward', 'Backward'],
-  ['left', 'Left'],
-  ['right', 'Right'],
+  ['forward', 'Move Forward'],
+  ['backward', 'Move Backward'],
+  ['left', 'Move Left'],
+  ['right', 'Move Right'],
   ['jump', 'Jump'],
-  ['slide', 'Slide'],
   ['crouch', 'Crouch'],
+  ['slide', 'Slide'],
   ['reload', 'Reload'],
-  ['weapon1', 'Primary Gun'],
-  ['pistol', 'Pistol (Slot 2)'],
-  ['knife', 'Knife (Slot 3)'],
-  ['frag', 'Frag Nade (Slot 4)'],
-  ['fragAlt', 'Quick Frag Nade'],
+  ['weapon1', 'Primary Gun (Slot 1)'],
+  ['pistol', 'Tactical Pistol (Slot 2)'],
+  ['knife', 'Combat Knife (Slot 3)'],
+  ['frag', 'Frag Grenade (Slot 4)'],
+  ['fragAlt', 'Quick Frag Throw'],
   ['scoreboard', 'Scoreboard']
 ];
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<TabId>('general');
+  const [tab, setTab] = useState<Tab>('general');
   const [listeningKey, setListeningKey] = useState<string | null>(null);
-  const [gamepadName, setGamepadName] = useState('No controller connected');
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
+  const [gamepadName, setGamepadName] = useState('None connected');
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const store = useSettingsStore();
   const s = store.settings;
 
-  // Poll Gamepad status when on Controller tab
-  useEffect(() => {
-    if (tab !== 'controller') return;
-    const poll = () => {
-      const pads = navigator.getGamepads?.() ?? [];
-      const active = pads.find((p) => p !== null);
-      setGamepadName(active ? active.id : 'No controller connected');
-    };
-    poll();
-    const id = setInterval(poll, 500);
-    return () => clearInterval(id);
-  }, [tab]);
-
-  // Listen for key rebinding
-  useEffect(() => {
-    if (!listeningKey) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.code !== 'Escape') {
-        store.updateKeybind(listeningKey, e.code);
-      }
-      setListeningKey(null);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [listeningKey, store]);
-
-  // Sticky live crosshair preview canvas
-  useEffect(() => {
-    if (tab !== 'crosshair' || !canvasRef.current) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const cx = w / 2;
-    const cy = h / 2;
-    const c = s.crosshair;
-    const alpha = c.alpha / 255;
-    const outAlpha = c.outlineAlpha / 255;
-
-    const drawArm = (x: number, y: number, rw: number, rh: number) => {
-      if (c.outlineThickness > 0) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${outAlpha})`;
-        ctx.fillRect(x - c.outlineThickness, y - c.outlineThickness, rw + c.outlineThickness * 2, rh + c.outlineThickness * 2);
-      }
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = c.color;
-      ctx.fillRect(x, y, rw, rh);
-      ctx.globalAlpha = 1;
-    };
-
-    // 4 crosshair bars
-    drawArm(cx - c.spacing - c.length, cy - c.thickness / 2, c.length, c.thickness);
-    drawArm(cx + c.spacing, cy - c.thickness / 2, c.length, c.thickness);
-    drawArm(cx - c.thickness / 2, cy - c.spacing - c.length, c.thickness, c.length);
-    drawArm(cx - c.thickness / 2, cy + c.spacing, c.thickness, c.length);
-
-    if (c.centerDot) {
-      drawArm(cx - c.thickness / 2, cy - c.thickness / 2, c.thickness, c.thickness);
-    }
-  }, [tab, s.crosshair]);
-
   const handleClose = () => {
-    soundEngine.playUiClick();
-    void api.saveSettings(useSettingsStore.getState().settings).catch(() => {});
+    void api.saveSettings(s).catch(() => {});
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex h-[620px] w-full max-w-4xl overflow-hidden rounded-xl border border-white/10 bg-[#080b14] shadow-2xl">
-        {/* Sidebar */}
-        <div className="flex w-48 shrink-0 flex-col border-r border-white/10 bg-[#05070e]/90 p-3">
-          <h2 className="mb-3 px-2 text-xs font-bold tracking-[0.22em] text-cyan-400">SETTINGS</h2>
-          <div className="flex flex-1 flex-col gap-1">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  setTab(t.id);
-                }}
-                className={`rounded-md px-3 py-2 text-left text-xs font-black tracking-wider transition ${
-                  tab === t.id
-                    ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950'
-                    : 'text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => {
-              soundEngine.playUiClick();
-              store.resetAll();
-            }}
-            className="mt-2 rounded-md border border-rose-500/40 bg-rose-500/10 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
-          >
-            Reset All
-          </button>
-        </div>
+  useEffect(() => {
+    const syncPad = () => {
+      const pads = typeof navigator.getGamepads === 'function' ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+      setGamepadName(pads[0]?.id ?? 'None connected');
+    };
+    syncPad();
+    window.addEventListener('gamepadconnected', syncPad);
+    window.addEventListener('gamepaddisconnected', syncPad);
+    return () => {
+      window.removeEventListener('gamepadconnected', syncPad);
+      window.removeEventListener('gamepaddisconnected', syncPad);
+    };
+  }, []);
 
-        {/* Content */}
-        <div className="flex flex-1 flex-col">
-          <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-            <h3 className="text-sm font-black uppercase tracking-widest text-white">{tab}</h3>
-            <button aria-label="Close" onClick={handleClose} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white">
-              <X className="h-5 w-5" />
+  useEffect(() => {
+    if (!listeningKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setListeningKey(null);
+        return;
+      }
+      store.updateKeybind(listeningKey, e.code);
+      setListeningKey(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [listeningKey, store]);
+
+  useEffect(() => {
+    if (tab !== 'crosshair' || !canvasRef.current) return;
+    const ctx = canvasRef.current.getContext('2d');
+    if (!ctx) return;
+    const w = canvasRef.current.width;
+    const h = canvasRef.current.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#080a0e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle calibration grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 0);
+    ctx.lineTo(w / 2, h);
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    const ch = s.crosshair;
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.globalAlpha = ch.alpha / 255;
+
+    const drawArm = (x1: number, y1: number, x2: number, y2: number) => {
+      if (ch.outlineThickness > 0) {
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = ch.thickness + ch.outlineThickness * 2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = ch.color;
+      ctx.lineWidth = ch.thickness;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+
+    drawArm(cx - ch.spacing - ch.length, cy, cx - ch.spacing, cy);
+    drawArm(cx + ch.spacing, cy, cx + ch.spacing + ch.length, cy);
+    drawArm(cx, cy - ch.spacing - ch.length, cx, cy - ch.spacing);
+    drawArm(cx, cy + ch.spacing, cx, cy + ch.spacing + ch.length);
+
+    if (ch.centerDot) {
+      ctx.fillStyle = ch.color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1.5, ch.thickness / 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }, [tab, s.crosshair]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+      <div className="rift-chamfer-lg flex h-[84vh] w-full max-w-[92vw] sm:max-w-3xl lg:max-w-4xl flex-col overflow-hidden border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] text-[var(--rift-text)]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--rift-border)] bg-[var(--rift-bg)] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <Sliders className="h-4 w-4 text-[var(--rift-accent)]" />
+            <h2 className="rift-display text-2xl font-extrabold uppercase tracking-[0.14em]">SETTINGS</h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => store.resetAll()}
+              className="rift-btn inline-flex items-center gap-1.5 border border-[var(--rift-danger)] bg-[#240d10] px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#fecaca] hover:opacity-90"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset All</span>
+            </button>
+            <button
+              onClick={handleClose}
+              className="rift-btn inline-flex items-center gap-1 border border-[var(--rift-border)] bg-[var(--rift-surface-2)] px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[var(--rift-text)] hover:border-[var(--rift-border-strong)]"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Close</span>
             </button>
           </div>
+        </div>
 
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 text-sm">
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left Rail */}
+          <nav className="flex w-48 shrink-0 flex-col border-r border-[var(--rift-border)] bg-[var(--rift-bg)] p-2.5 gap-1">
+            {TAB_LABELS.map(([id, label]) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  className={`rift-btn border-l-2 px-3.5 py-2.5 text-left text-xs font-bold uppercase tracking-widest ${
+                    active
+                      ? 'border-[var(--rift-accent)] bg-[var(--rift-surface-2)] text-[var(--rift-text)]'
+                      : 'border-transparent text-[var(--rift-text-muted)] hover:bg-[var(--rift-surface)] hover:text-[var(--rift-text)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Settings Content */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-2.5 text-sm">
             {tab === 'general' && (
               <>
                 <SelectRow
@@ -197,22 +218,25 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             {tab === 'keybinds' && (
               <div className="space-y-2">
                 {KEYBIND_LABELS.map(([action, label]) => (
-                  <div key={action} className="flex items-center justify-between rounded bg-white/5 px-4 py-2">
-                    <span className="text-slate-200">{label}</span>
-                    <div className="flex items-center gap-2">
+                  <div key={action} className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2">
+                    <span className="text-xs font-medium text-[var(--rift-text)]">{label}</span>
+                    <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => setListeningKey(action)}
-                        className={`min-w-32 rounded px-3 py-1.5 text-xs font-bold ${
-                          listeningKey === action ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        className={`rift-mono min-w-32 border px-3 py-1 text-xs font-semibold ${
+                          listeningKey === action
+                            ? 'border-[var(--rift-accent)] bg-[var(--rift-accent)] text-[var(--rift-accent-ink)]'
+                            : 'border-[var(--rift-border)] bg-[var(--rift-surface-2)] text-[var(--rift-text)] hover:border-[var(--rift-border-strong)]'
                         }`}
                       >
-                        {listeningKey === action ? 'Press Key...' : s.keybinds[action] || 'Unbound'}
+                        {listeningKey === action ? 'PRESS KEY...' : s.keybinds[action] || 'Unbound'}
                       </button>
                       <button
                         onClick={() => store.clearKeybind(action)}
-                        className="rounded bg-rose-500/20 px-2.5 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/40"
+                        aria-label={`Clear ${label}`}
+                        className="border border-[var(--rift-border)] bg-[var(--rift-surface-2)] p-1.5 text-[var(--rift-text-muted)] hover:border-[var(--rift-danger)] hover:text-[var(--rift-danger)]"
                       >
-                        X
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -250,15 +274,15 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             )}
 
             {tab === 'crosshair' && (
-              <div className="space-y-4">
-                <div className="sticky top-0 z-10 flex h-28 items-center justify-center rounded-lg border border-white/10 bg-[#05070e]/90 backdrop-blur-md">
+              <div className="space-y-2.5">
+                <div className="sticky top-0 z-10 flex h-28 items-center justify-center border border-[var(--rift-border-strong)] bg-[var(--rift-bg)]">
                   <canvas ref={canvasRef} width={220} height={96} />
                 </div>
                 <ToggleRow label="Static Crosshair" value={s.crosshair.staticCrosshair} onChange={(v) => store.updateCrosshair({ staticCrosshair: v })} />
                 <ToggleRow label="Center Dot" value={s.crosshair.centerDot} onChange={(v) => store.updateCrosshair({ centerDot: v })} />
-                <div className="flex items-center justify-between rounded bg-white/5 px-4 py-2.5">
-                  <span>Color</span>
-                  <input type="color" value={s.crosshair.color} onChange={(e) => store.updateCrosshair({ color: e.target.value })} className="h-8 w-14 cursor-pointer bg-transparent" />
+                <div className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2.5">
+                  <span className="text-xs font-medium text-[var(--rift-text)]">Color</span>
+                  <input type="color" value={s.crosshair.color} onChange={(e) => store.updateCrosshair({ color: e.target.value })} className="h-7 w-12 cursor-pointer border border-[var(--rift-border)] bg-transparent" />
                 </div>
                 <SliderRow label="Alpha" min={0} max={255} step={1} value={s.crosshair.alpha} onChange={(v) => store.updateCrosshair({ alpha: v })} />
                 <SliderRow label="Thickness" min={1} max={10} step={1} value={s.crosshair.thickness} onChange={(v) => store.updateCrosshair({ thickness: v })} />
@@ -270,9 +294,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
             {tab === 'controller' && (
               <>
-                <div className="flex items-center justify-between rounded bg-white/5 px-4 py-2.5">
-                  <span className="text-slate-300">Active Controller</span>
-                  <span className="text-xs font-mono text-cyan-300">{gamepadName}</span>
+                <div className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2.5">
+                  <span className="text-xs font-medium text-[var(--rift-text-muted)]">Active Controller</span>
+                  <span className="rift-mono text-xs font-semibold text-[var(--rift-accent)]">{gamepadName}</span>
                 </div>
                 <ToggleRow label="Enable Gamepad" value={s.controller.enableGamepad} onChange={(v) => store.updateController({ enableGamepad: v })} />
                 <SliderRow label="Horizontal Sensitivity" min={0.2} max={5} step={0.1} value={s.controller.horizontalSens} onChange={(v) => store.updateController({ horizontalSens: v })} />
@@ -292,9 +316,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
 function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between rounded bg-white/5 px-4 py-2.5">
-      <span className="text-slate-200">{label}</span>
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-cyan-400" />
+    <label className="flex cursor-pointer items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2.5 hover:border-[var(--rift-border-strong)]">
+      <span className="text-xs font-medium text-[var(--rift-text)]">{label}</span>
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="rift-check" />
     </label>
   );
 }
@@ -315,11 +339,11 @@ function SliderRow({
   onChange: (v: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded bg-white/5 px-4 py-2.5">
-      <span className="text-slate-200">{label}</span>
+    <div className="flex items-center justify-between gap-4 border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2.5">
+      <span className="text-xs font-medium text-[var(--rift-text)]">{label}</span>
       <div className="flex items-center gap-3">
-        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-36 accent-cyan-400" />
-        <span className="w-12 text-right font-mono text-xs text-slate-300">{value}</span>
+        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="rift-slider w-36" />
+        <span className="rift-mono rift-num w-12 text-right text-xs font-semibold text-[var(--rift-text)]">{value}</span>
       </div>
     </div>
   );
@@ -337,12 +361,12 @@ function SelectRow({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex items-center justify-between rounded bg-white/5 px-4 py-2.5">
-      <span className="text-slate-200">{label}</span>
+    <div className="flex items-center justify-between border border-[var(--rift-border)] bg-[var(--rift-bg)] px-4 py-2.5">
+      <span className="text-xs font-medium text-[var(--rift-text)]">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white outline-none"
+        className="border border-[var(--rift-border)] bg-[var(--rift-surface-2)] px-3 py-1 text-xs font-semibold text-[var(--rift-text)] outline-none focus:border-[var(--rift-accent)]"
       >
         {options.map(([k, text]) => (
           <option key={k} value={k}>

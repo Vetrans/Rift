@@ -1,0 +1,29 @@
+:root {
+  /* Core Palette — Dark Base + Neutrals */
+  --rift-bg: #080a0e;
+  --rift-bg-overlay: rgba(8, 10, 14, 0.88);
+  --rift-surface: #0f131a;
+  --rift-surface-2: #161c26;
+  --rift-surface-3: #1e2634;
+  --rift-border: #27303f;
+  --rift-border-strong: #3d4b61;
+  --rift-text: #f1f4f8;
+  --rift-text-muted: #8b96a8;
+
+  /* 4 Semantic Tactical Colors (5 total with dark base + neutrals) */
+  --rift-accent: #e6b325;
+  --rift-accent-hover: #f5c642;
+  --rift-accent-ink: #080a0e;
+  --rift-danger: #ef4444;
+  --rift-ally: #2dd4bf;
+  --rift-enemy: #f97316;
+
+  /* Typography */
+  --rift-font-display: 'Barlow Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif;
+  --rift-font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --rift-font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion (100–200ms snappy restraint) */
+  --rift-duration: 140ms;
+  --rift-ease: cubic-bezier(0.2, 0.9, 0.2, 1);
+}

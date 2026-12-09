@@ -1,7 +1,6 @@
 import type { PublicUserDTO } from '@rift/shared';
 import { Canvas } from '@react-three/fiber';
-import { motion } from 'framer-motion';
-import { ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BlurredArenaDiorama } from '../game/LobbyBackdrop.js';
@@ -16,9 +15,9 @@ interface AuthGateProps {
 declare global {
   interface Window {
     google?: {
-      accounts?: {
-        id?: {
-          initialize: (cfg: { client_id: string; callback: (resp: { credential: string }) => void }) => void;
+      accounts: {
+        id: {
+          initialize: (cfg: { client_id: string; callback: (r: { credential: string }) => void }) => void;
           renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
         };
       };
@@ -27,149 +26,211 @@ declare global {
 }
 
 export function AuthGate({ user, onAuthenticated }: AuthGateProps) {
-  const btnRef = useRef<HTMLDivElement>(null);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [username, setUsername] = useState('');
-  const clientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
-  const hasGoogleClientId = Boolean(clientId && !clientId.startsWith('your-google-client-id'));
+  const [username, setUsername] = useState(user?.username ?? '');
+  const [clanTag, setClanTag] = useState(user?.clanTag ?? '');
 
   useEffect(() => {
-    if (user || !hasGoogleClientId) return;
-    let mounted = true;
-    const tryInit = () => {
-      const gsi = window.google?.accounts?.id;
-      if (!gsi || !btnRef.current) return false;
-      gsi.initialize({
+    if (user) return;
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) return;
+
+    let cancelled = false;
+    const init = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return false;
+      window.google.accounts.id.initialize({
         client_id: clientId,
-        callback: async (resp) => {
-          if (!mounted) return;
+        callback: async ({ credential }) => {
           setBusy(true);
           setError(null);
           try {
-            const res = await api.googleLogin(resp.credential);
+            const res = await api.googleLogin(credential);
             setAuthToken(res.token);
             onAuthenticated(res.user);
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Google authentication failed');
+            setError((e as Error).message);
           } finally {
             setBusy(false);
           }
         }
       });
-      gsi.renderButton(btnRef.current, {
-        theme: 'filled_blue',
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'filled_black',
         size: 'large',
-        width: 300,
-        text: 'signin_with'
+        width: 320,
+        text: 'signin_with',
+        shape: 'rectangular'
       });
       return true;
     };
 
-    if (!tryInit()) {
+    if (!init()) {
       const id = setInterval(() => {
-        if (tryInit()) clearInterval(id);
+        if (init()) clearInterval(id);
       }, 250);
       return () => {
-        mounted = false;
+        cancelled = true;
         clearInterval(id);
       };
     }
     return () => {
-      mounted = false;
+      cancelled = true;
     };
-  }, [user, hasGoogleClientId, clientId, onAuthenticated]);
+  }, [user, onAuthenticated]);
 
-  const handleUsernameSubmit = async (e: React.FormEvent) => {
+  const submitUsername = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const res = await api.setUsername(username.trim());
+      let res = await api.setUsername(username.trim());
+      if (clanTag.trim()) {
+        res = await api.setClanTag(clanTag.trim());
+      }
       onAuthenticated(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save username');
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const show3dBg = import.meta.env?.MODE !== 'test' && typeof WebGLRenderingContext !== 'undefined';
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#05070e]/45">
-      {show3dBg && (
-        <div className="pointer-events-none fixed inset-0 -z-10 blur-[6px] scale-105 opacity-90">
-          <Canvas
-            dpr={[1, 1.25]}
-            gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
-            camera={{ position: [0, 1.5, 2], fov: 62 }}
-          >
-            <BlurredArenaDiorama />
-          </Canvas>
-        </div>
-      )}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative w-full max-w-md overflow-hidden rounded-xl border border-white/10 bg-[#080b14]/90 p-8 text-center shadow-2xl backdrop-blur-xl ring-1 ring-white/5"
-      >
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400" />
-        <div className="mb-2 flex justify-center">
-          <RiftWordmark size="lg" />
-        </div>
-        <p className="mb-6 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400">
-          3D Tactical Arena FPS
-        </p>
+    <div className="relative flex h-full w-full overflow-hidden bg-[var(--rift-bg)] text-[var(--rift-text)]">
+      {/* Full-bleed 3D hangar background */}
+      <div className="pointer-events-none absolute inset-0 z-0">
+        <Canvas
+          shadows
+          dpr={[1, 1.5]}
+          gl={{
+            antialias: true,
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05
+          }}
+          camera={{ position: [-0.9, 1.18, 3.35], fov: 42 }}
+        >
+          <BlurredArenaDiorama lookY={1.35} lookZ={-10} />
+        </Canvas>
+      </div>
 
-        {!user ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-cyan-400" />
-              <span>Verified Google Email required to play (no guest mode).</span>
-            </div>
+      {/* Left-to-right solid dark vignette scrim — no blur */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          background: 'linear-gradient(90deg, rgba(8,10,14,0.96) 0%, rgba(8,10,14,0.82) 38%, rgba(8,10,14,0.22) 100%)'
+        }}
+      />
 
-            {hasGoogleClientId ? (
-              <div className="flex justify-center py-2">
-                <div ref={btnRef} />
+      {/* Left-aligned Tactical Entry Rail */}
+      <aside className="relative z-10 flex h-full w-full max-w-[440px] flex-col justify-between border-r border-[var(--rift-border)] bg-[var(--rift-bg-overlay)] px-8 py-9">
+        <div>
+          <div className="mb-8 flex items-center justify-between border-b border-[var(--rift-border)] pb-5">
+            <RiftWordmark size="lg" />
+            <span className="rift-mono border border-[var(--rift-border)] bg-[var(--rift-surface)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-[var(--rift-text-muted)]">
+              BUILD 1.0
+            </span>
+          </div>
+
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--rift-accent)]">
+            3D Tactical Arena FPS
+          </div>
+          <h1 className="rift-display text-3xl font-extrabold uppercase tracking-wider text-[var(--rift-text)]">
+            {user ? 'Callsign Assignment' : 'Operator Sign-In'}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--rift-text-muted)]">
+            {user
+              ? 'Lock your permanent combat callsign before entering the match briefing.'
+              : 'Verified Google Email required to deploy. Your stats, loadout, and keybinds sync automatically.'}
+          </p>
+
+          <div className="mt-7">
+            {!user ? (
+              <div className="space-y-4">
+                <div className="rift-chamfer-sm border border-[var(--rift-border)] bg-[var(--rift-surface)] p-4">
+                  <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--rift-text)]">
+                    <Lock className="h-3.5 w-3.5 text-[var(--rift-accent)]" />
+                    <span>Google Identity Gate</span>
+                  </div>
+                  <div ref={googleBtnRef} className="min-h-[44px] flex items-center" />
+                </div>
+
+                {!import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                  <p className="border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3 py-2 text-[11px] text-[var(--rift-text-muted)]">
+                    Set <span className="rift-mono text-[var(--rift-accent)]">VITE_GOOGLE_CLIENT_ID</span> in env to enable Google Sign-In.
+                  </p>
+                )}
+
+                <div className="grid grid-cols-3 gap-2 pt-2 text-[10px] uppercase tracking-wider text-[var(--rift-text-muted)]">
+                  <div className="border border-[var(--rift-border)] bg-[var(--rift-surface)] px-2.5 py-2">
+                    <div className="font-bold text-[var(--rift-text)]">60Hz</div>
+                    <div>Authoritative</div>
+                  </div>
+                  <div className="border border-[var(--rift-border)] bg-[var(--rift-surface)] px-2.5 py-2">
+                    <div className="font-bold text-[var(--rift-text)]">2 Maps</div>
+                    <div>Factory / Yard</div>
+                  </div>
+                  <div className="border border-[var(--rift-border)] bg-[var(--rift-surface)] px-2.5 py-2">
+                    <div className="font-bold text-[var(--rift-text)]">4 Classes</div>
+                    <div className="whitespace-nowrap">AR · SMG · AWP</div>
+                  </div>
+                </div>
               </div>
             ) : (
-              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-left text-xs text-amber-200">
-                <p className="font-semibold">Google OAuth Setup Required</p>
-                <p className="mt-1 text-amber-100/80">
-                  Set <code className="rounded bg-black/40 px-1">VITE_GOOGLE_CLIENT_ID</code> and{' '}
-                  <code className="rounded bg-black/40 px-1">GOOGLE_CLIENT_ID</code> in <code className="rounded bg-black/40 px-1">.env</code> to enable Google Sign-In.
-                </p>
+              <form onSubmit={submitUsername} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-widest text-[var(--rift-text-muted)]">
+                    Callsign (3–16 chars)
+                  </label>
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={16}
+                    pattern="[a-zA-Z0-9_]+"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="OPERATOR_TAG"
+                    className="rift-mono w-full border border-[var(--rift-border-strong)] bg-[var(--rift-surface)] px-3.5 py-2.5 text-sm font-semibold text-[var(--rift-text)] placeholder-[#4d586b] outline-none transition-colors focus:border-[var(--rift-accent)]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-widest text-[var(--rift-text-muted)]">
+                    Clan Tag (Optional, 2–4 chars)
+                  </label>
+                  <input
+                    maxLength={4}
+                    value={clanTag}
+                    onChange={(e) => setClanTag(e.target.value.toUpperCase())}
+                    placeholder="RFT"
+                    className="rift-mono w-full border border-[var(--rift-border)] bg-[var(--rift-surface)] px-3.5 py-2.5 text-sm uppercase text-[var(--rift-text)] placeholder-[#4d586b] outline-none transition-colors focus:border-[var(--rift-accent)]"
+                  />
+                </div>
+                <button
+                  disabled={busy}
+                  className="rift-chamfer rift-btn rift-display w-full bg-[var(--rift-accent)] py-3 text-base font-extrabold uppercase tracking-[0.2em] text-[var(--rift-accent-ink)] hover:bg-[var(--rift-accent-hover)] disabled:opacity-50"
+                >
+                  {busy ? 'DEPLOYING...' : 'CONFIRM CALLSIGN'}
+                </button>
+              </form>
+            )}
+
+            {error && (
+              <div className="mt-4 flex items-start gap-2 border border-[var(--rift-danger)] bg-[#260d10] px-3.5 py-2.5 text-xs font-medium text-[#fecaca]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--rift-danger)]" />
+                <span>{error}</span>
               </div>
             )}
           </div>
-        ) : (
-          <form onSubmit={handleUsernameSubmit} className="space-y-4">
-            <p className="text-sm text-slate-300">
-              Signed in as <span className="font-semibold text-white">{user.email}</span>. Choose your callsign:
-            </p>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter username (3-20 chars)"
-              minLength={3}
-              maxLength={20}
-              required
-              className="w-full rounded-lg border border-white/20 bg-black/40 px-4 py-3 text-center text-lg font-bold text-white outline-none focus:border-sky-400"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-lg bg-sky-500 py-3 font-bold uppercase tracking-wider text-white transition hover:bg-sky-400 disabled:opacity-50"
-            >
-              {busy ? 'Saving...' : 'Enter Lobby'}
-            </button>
-          </form>
-        )}
+        </div>
 
-        {error && <p className="mt-4 text-xs font-medium text-rose-400">{error}</p>}
-      </motion.div>
+        <div className="flex items-center justify-between border-t border-[var(--rift-border)] pt-4 text-[11px] text-[var(--rift-text-muted)]">
+          <span className="flex items-center gap-1.5">
+            {user ? <CheckCircle2 className="h-3.5 w-3.5 text-[var(--rift-ally)]" /> : <ShieldCheck className="h-3.5 w-3.5 text-[var(--rift-accent)]" />}
+            <span>{user ? `Signed in: ${user.email}` : 'Anti-cheat server validation active'}</span>
+          </span>
+        </div>
+      </aside>
     </div>
   );
 }

@@ -1,0 +1,4 @@
+﻿RIFT Audio Assets (CC0 1.0 Universal)
+- ar.ogg, ar_reload.ogg, smg.ogg, sniper.ogg, sniper_reload.ogg, shotgun_reload.ogg, pistol.ogg, pistol_reload.ogg, explosion.ogg, throw.ogg: Deases/GunLib (CC0 1.0 Universal, sources from Freesound.org CC0)
+- shotgun.wav: sliced from buddingmonkey/FreeFirearmsSFXLibrary Mossberg/N_26P.wav (CC0 1.0 Universal)
+- slide.wav: procedural concrete-boot skid + gravel grain Foley for RIFT

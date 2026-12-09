@@ -27,10 +27,21 @@ const LazyPackGallery = import.meta.env.DEV
   ? lazy(() => import('./game/assets/PackGalleryPreview.js').then((m) => ({ default: m.PackGalleryPreview })))
   : null;
 
+const LazyUiPreview = import.meta.env.DEV
+  ? lazy(() => import('./ui/UiPreviewScreen.js').then((m) => ({ default: m.UiPreviewScreen })))
+  : null;
+
 export function App() {
+  if (import.meta.env.DEV && LazyUiPreview && typeof window !== 'undefined' && window.location.search.includes('ui_preview=')) {
+    return (
+      <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-[#080a0e] text-white">LOADING UI PREVIEW...</div>}>
+        <LazyUiPreview />
+      </Suspense>
+    );
+  }
   if (import.meta.env.DEV && LazyPackGallery && typeof window !== 'undefined' && window.location.search.includes('pack_gallery=1')) {
     return (
-      <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-[#05070e] text-white">LOADING GALLERY...</div>}>
+      <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-[#080a0e] text-white">LOADING GALLERY...</div>}>
         <LazyPackGallery />
       </Suspense>
     );
@@ -157,7 +168,7 @@ export function App() {
 
   if (booting) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#05070e] text-sm font-black tracking-[0.28em] text-slate-300">
+      <div className="rift-display flex h-full w-full items-center justify-center bg-[var(--rift-bg)] text-lg font-bold uppercase tracking-[0.3em] text-[var(--rift-text-muted)]">
         LOADING RIFT...
       </div>
     );
